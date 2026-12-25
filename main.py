@@ -1,20 +1,204 @@
+import hmac
+import logging
+from typing import Any
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.core.config import Settings
+from app.platforms.rubika import RubikaAPIError, RubikaClient
+from app.providers.openrouter import OpenRouterClient, OpenRouterError
+from app.storage.repositories import (
+    ChatRepository,
+    MemoryRepository,
+    MessageRepository,
+    UserRepository,
+)
+from app.storage.supabase import SupabaseREST, SupabaseError
+
+logger = logging.getLogger("nano-ai")
 
 app = FastAPI(
     title="Nano AI",
-    version="0.2.0",
+    version="0.3.0",
     description="Persian-first Rubika AI bot",
 )
+
+
+def _database(settings: Settings) -> SupabaseREST:
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise RuntimeError("Supabase is not configured")
+    return SupabaseREST(settings.supabase_url, settings.supabase_service_role_key)
+
+
+def _chat_type(value: str | None) -> str:
+    mapping = {"User": "private", "Group": "group", "Channel": "channel"}
+    return mapping.get(value or "", "unknown")
+
+
+def _system_prompt(memories: list[dict[str, Any]], group_mode: bool) -> str:
+    prompt = (
+        "تو Nano AI هستی؛ یک دستیار هوشمند فارسی‌محور، دقیق، خوش‌برخورد و "
+        "شفاف. به زبان کاربر پاسخ بده. اگر چیزی را نمی‌دانی، صادقانه بگو. "
+        "پاسخ‌ها را مفید و متناسب با سؤال نگه دار. اطلاعات محرمانه و کلیدهای "
+        "دسترسی را درخواست یا افشا نکن."
+    )
+    if memories:
+        memory_text = "\n".join(
+            f"- {str(item.get('memory', ''))[:500]}" for item in memories
+        )
+        prompt += f"\nاطلاعاتی که کاربر قبلاً برای حافظه ذخیره کرده است:\n{memory_text}"
+    if group_mode:
+        prompt += (
+            "\nدر گفت‌وگوی گروهی فقط زمانی پاسخ بده که واقعاً به بحث کمک می‌کنی "
+            "یا سؤال مرتبطی مطرح شده است. اگر پاسخ دادن لازم نیست، دقیقاً "
+            "NO_REPLY برگردان."
+        )
+    return prompt
+
+
+async def _handle_new_message(update: dict[str, Any], settings: Settings) -> None:
+    message = update.get("new_message")
+    chat_id = str(update.get("chat_id") or "")
+    if not isinstance(message, dict) or not chat_id:
+        return
+    if message.get("sender_type") != "User":
+        return
+
+    text = str(message.get("text") or "").strip()
+    message_id = str(message.get("message_id") or "")
+    sender_id = str(message.get("sender_id") or "")
+    if not text or not message_id or not sender_id:
+        return
+
+    rubika = RubikaClient(settings.rubika_token or "")
+    chat = await rubika.get_chat(chat_id)
+    chat_type = _chat_type(chat.get("chat_type"))
+    if chat_type not in {"private", "group"}:
+        return
+
+    user_id = str(chat.get("user_id") or sender_id)
+    db = _database(settings)
+    users = UserRepository(db)
+    chats = ChatRepository(db)
+    messages = MessageRepository(db)
+    memories = MemoryRepository(db)
+
+    await users.touch("rubika", user_id)
+    await chats.touch("rubika", chat_id, chat_type)
+
+    group_mode = False
+    if chat_type == "group":
+        group_mode = await chats.smart_mode_enabled("rubika", chat_id)
+        explicit = text.startswith("/") or "@NanoAI_Bot" in text
+        if not group_mode and not explicit:
+            return
+
+    lowered = text.lower()
+    if lowered in {"/reset", "/reset@nanoai_bot"}:
+        await db.request(
+            "DELETE",
+            "nano_messages",
+            params={
+                "platform": "eq.rubika",
+                "chat_id": f"eq.{chat_id}",
+                "user_id": f"eq.{user_id}",
+            },
+            prefer="return=minimal",
+        )
+        await db.request(
+            "DELETE",
+            "nano_memories",
+            params={"platform": "eq.rubika", "user_id": f"eq.{user_id}"},
+            prefer="return=minimal",
+        )
+        await rubika.send_message(
+            chat_id, "حافظه و تاریخچه گفت‌وگوی شما پاک شد.", message_id
+        )
+        return
+
+    if lowered in {"/forget", "/forget@nanoai_bot"}:
+        await db.request(
+            "DELETE",
+            "nano_memories",
+            params={"platform": "eq.rubika", "user_id": f"eq.{user_id}"},
+            prefer="return=minimal",
+        )
+        await rubika.send_message(chat_id, "حافظه بلندمدت شما پاک شد.", message_id)
+        return
+
+    if lowered in {"/start", "/start@nanoai_bot"}:
+        await rubika.send_message(
+            chat_id,
+            "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
+            "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
+            "و برای پاک‌کردن حافظه از /forget استفاده کن.",
+            message_id,
+        )
+        return
+
+    inserted = await messages.save_message_if_new(
+        {
+            "platform": "rubika",
+            "chat_id": chat_id,
+            "user_id": user_id,
+            "message_id": message_id,
+            "role": "user",
+            "content": text[:12000],
+        }
+    )
+    if not inserted:
+        return
+
+    history = await messages.recent_messages(
+        "rubika", chat_id, user_id, settings.max_history_messages
+    )
+    memory_rows = await memories.get_user_memories("rubika", user_id)
+    conversation: list[dict[str, str]] = [
+        {"role": "system", "content": _system_prompt(memory_rows or [], group_mode)}
+    ]
+    for item in reversed(history or []):
+        role = item.get("role")
+        content = item.get("content")
+        if role in {"user", "assistant"} and isinstance(content, str):
+            conversation.append({"role": role, "content": content[:12000]})
+
+    if chat_type == "group" and group_mode:
+        conversation[0]["content"] += (
+            "\nپیام را با توجه به بافت گروه ارزیابی کن. از پاسخ به گفت‌وگوی "
+            "خصوصی دیگران یا پیام‌های بی‌ربط خودداری کن."
+        )
+
+    ai = OpenRouterClient(
+        settings.openrouter_api_key or "",
+        settings.openrouter_model or "",
+        settings.openrouter_base_url,
+        settings.openrouter_timeout,
+        settings.max_output_tokens,
+    )
+    answer = await ai.complete(conversation)
+    if group_mode and answer.strip() == "NO_REPLY":
+        return
+
+    reply_id = await rubika.send_message(chat_id, answer, message_id)
+    if reply_id:
+        await messages.save_message_if_new(
+            {
+                "platform": "rubika",
+                "chat_id": chat_id,
+                "user_id": user_id,
+                "message_id": reply_id,
+                "role": "assistant",
+                "content": answer[:12000],
+            }
+        )
 
 
 @app.get("/")
 async def root():
     return {
         "name": "Nano AI",
-        "status": "scaffold",
+        "status": "online",
         "runtime": "vercel-python",
     }
 
@@ -28,6 +212,7 @@ async def health():
         "services": {
             "supabase_configured": settings.supabase_configured,
             "openrouter_configured": settings.openrouter_configured,
+            "rubika_configured": settings.rubika_configured,
         },
     }
 
@@ -40,24 +225,61 @@ async def readiness():
         missing.append("supabase")
     if not settings.openrouter_configured:
         missing.append("openrouter")
+    if not settings.rubika_configured:
+        missing.append("rubika")
 
     if missing:
         return JSONResponse(
             status_code=503,
             content={"status": "not_ready", "missing_configuration": missing},
         )
-
     return {"status": "ready", "service": "nano-ai"}
 
 
-@app.post("/api/rubika/webhook")
-async def rubika_webhook(request: Request):
-    # This route remains closed until the official Rubika webhook contract
-    # and request-authentication mechanism have been verified and implemented.
-    return JSONResponse(
-        status_code=501,
-        content={
-            "status": "not_implemented",
-            "detail": "Rubika webhook adapter is not implemented yet",
-        },
+@app.get("/api/rubika/register/{setup_secret}")
+async def register_rubika_webhook(setup_secret: str):
+    settings = Settings.from_env()
+    expected = settings.rubika_setup_secret or ""
+    if not expected or not hmac.compare_digest(setup_secret, expected):
+        return JSONResponse(status_code=404, content={"status": "not_found"})
+    if not settings.rubika_token or not settings.webhook_secret:
+        return JSONResponse(
+            status_code=503, content={"status": "missing_configuration"}
+        )
+
+    rubika = RubikaClient(settings.rubika_token)
+    webhook_url = (
+        "https://nano-bot-the-romz-52.vercel.app/api/rubika/webhook/"
+        f"{settings.webhook_secret}"
     )
+    try:
+        await rubika.update_endpoint(webhook_url, "ReceiveUpdate")
+        await rubika.update_endpoint(webhook_url, "ReceiveInlineMessage")
+    except RubikaAPIError:
+        logger.exception("Rubika webhook registration failed")
+        return JSONResponse(
+            status_code=502, content={"status": "registration_failed"}
+        )
+    return {"status": "registered", "endpoints": 2}
+
+
+@app.post("/api/rubika/webhook/{secret}")
+async def rubika_webhook(secret: str, request: Request):
+    settings = Settings.from_env()
+    expected = settings.webhook_secret or ""
+    if not expected or not hmac.compare_digest(secret, expected):
+        return JSONResponse(status_code=404, content={"status": "not_found"})
+
+    try:
+        payload = await request.json()
+        update = payload.get("update") if isinstance(payload, dict) else None
+        if isinstance(update, dict) and update.get("type") == "NewMessage":
+            await _handle_new_message(update, settings)
+    except (RubikaAPIError, OpenRouterError, SupabaseError):
+        logger.exception("Webhook processing failed")
+        return JSONResponse(status_code=503, content={"status": "temporarily_unavailable"})
+    except Exception:
+        logger.exception("Unexpected webhook processing error")
+        return JSONResponse(status_code=400, content={"status": "invalid_update"})
+
+    return {"status": "ok"}
