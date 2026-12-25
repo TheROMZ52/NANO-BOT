@@ -71,6 +71,20 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if not text or not message_id or not sender_id:
         return
 
+    nano_prefix = "نانو"
+    has_nano_prefix = (
+        text == nano_prefix
+        or (
+            text.startswith(nano_prefix)
+            and len(text) > len(nano_prefix)
+            and text[len(nano_prefix)] in " \t،,:؛.!؟-/"
+        )
+    )
+    if has_nano_prefix:
+        text = text[len(nano_prefix):].lstrip(" \t،,:؛.!؟-/")
+        if not text:
+            return
+
     rubika = RubikaClient(settings.rubika_token or "")
 
     # A direct /start reply must not depend on getChat or Supabase.
@@ -104,7 +118,11 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     group_mode = False
     if chat_type == "group":
         group_mode = await chats.smart_mode_enabled("rubika", chat_id)
-        explicit = text.startswith("/") or "@NanoAI_Bot" in text
+        explicit = (
+            text.startswith("/")
+            or "@NanoAI_Bot" in text
+            or has_nano_prefix
+        )
         if not group_mode and not explicit:
             return
 
