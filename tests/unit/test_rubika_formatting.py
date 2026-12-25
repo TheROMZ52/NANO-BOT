@@ -56,6 +56,7 @@ def test_natural_remember_phrase_creates_shareable_profile_memory():
 
     assert memory == "من مهبدم"
     assert is_group_safe_memory(memory)
+    assert is_group_safe_memory("من مهبد هستم")
 
 
 def test_persian_cpp_preference_is_shareable_but_sensitive_data_is_not():
