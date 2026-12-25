@@ -1,19 +1,31 @@
 # Nano AI — Development Roadmap
 
-The repository starts with a hosting scaffold and project blueprint. Complete milestones in order and keep the default branch deployable as features are added.
+Complete milestones in order and keep the default branch deployable as features are added.
 
 ## Phase 0 — Hosting foundation
 
 - [x] Select Vercel as the serverless Python host.
 - [x] Select Supabase PostgreSQL for persistent storage.
-- [x] Add a FastAPI entrypoint and health endpoint.
-- [ ] Link the GitHub repository to the Vercel project.
-- [ ] Configure environment variables in Vercel and Supabase.
-- [ ] Add automated tests and verify a production build.
+- [x] Add a FastAPI entrypoint and health/readiness endpoints.
+- [x] Link the GitHub repository to the Vercel project.
+- [x] Add a Python 3.12 runtime pin.
+- [ ] Configure production environment variables.
+- [ ] Verify production health endpoints after configuration.
 
 **Exit criteria:** Vercel serves the health endpoint successfully without exposing secrets.
 
-## Phase 1 — Rubika webhook
+## Phase 1 — Database foundation
+
+- [x] Add async Supabase PostgREST client.
+- [x] Add initial message and memory repository methods.
+- [x] Add initial SQL schema with RLS and server-only grants.
+- [ ] Select or create a dedicated Nano AI Supabase project.
+- [ ] Apply the migration and verify tables and access controls.
+- [ ] Add database integration tests.
+
+**Exit criteria:** a production database connection can safely persist and retrieve test records.
+
+## Phase 2 — Rubika webhook
 
 - [ ] Confirm the current official Rubika Bot API and webhook delivery contract.
 - [ ] Implement webhook authenticity validation if officially supported.
@@ -24,7 +36,7 @@ The repository starts with a hosting scaffold and project blueprint. Complete mi
 
 **Exit criteria:** a private test message can be received and answered reliably.
 
-## Phase 2 — OpenRouter integration
+## Phase 3 — OpenRouter integration
 
 - [ ] Implement reusable async HTTP client.
 - [ ] Read API key and model ID from environment.
@@ -35,26 +47,16 @@ The repository starts with a hosting scaffold and project blueprint. Complete mi
 
 **Exit criteria:** a test command can send a prompt to the configured model without exposing credentials.
 
-## Phase 3 — Supabase persistence and memory
-
-- [ ] Design PostgreSQL schema and migrations.
-- [ ] Add user, chat, conversation, and message repositories.
-- [ ] Use session key `platform + chat_id + user_id`.
-- [ ] Add configurable history window.
-- [ ] Add long-term memory records and explicit reset operation.
-- [ ] Add isolation tests for multiple users and groups.
-
-**Exit criteria:** two users never receive each other's conversation context.
-
-## Phase 4 — Personality and context
+## Phase 4 — Personality, context, and memory
 
 - [ ] Add `system_prompt.txt` loader.
 - [ ] Define Persian-first assistant identity and response style.
 - [ ] Add context builder with token/history limits.
 - [ ] Include only relevant memory and conversation context.
-- [ ] Add prompt and context tests.
+- [ ] Add explicit memory reset and retention operations.
+- [ ] Add isolation tests for multiple users and groups.
 
-**Exit criteria:** personality remains consistent and context stays within configured limits.
+**Exit criteria:** personality remains consistent and context stays within limits without mixing users.
 
 ## Phase 5 — Smart group responses
 
@@ -78,15 +80,3 @@ The repository starts with a hosting scaffold and project blueprint. Complete mi
 - [ ] Publish a versioned release.
 
 **Exit criteria:** reproducible deployment with documented configuration and rollback steps.
-
-## Later ideas — Not part of the first release
-
-- Additional messaging platform adapters.
-- Admin dashboard.
-- Per-group personality overrides.
-- Model fallback chains.
-- Semantic memory search.
-- Background memory summarization.
-- Usage analytics with privacy-preserving aggregation.
-
-Do not implement later ideas before the first release is stable.
