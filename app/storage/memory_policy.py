@@ -22,7 +22,7 @@ _SAFE_INTEREST = re.compile(
     re.IGNORECASE,
 )
 _SAFE_TOPIC = re.compile(
-    r"(برنامه.?نویسی|زبان|سی\s*\+\s*\+|c\s*\+\s*\+|"
+    r"(برنامه.?نویسی|زبان|سی[‌\s-]*پلاس[‌\s-]*پلاس|سی\s*\+\s*\+|c\s*\+\s*\+|"
     r"پایتون|python|جاوا|java|ماینکرفت|minecraft|بازی|"
     r"عکاسی|موسیقی|کتاب|فیلم|ورزش|رنگ)",
     re.IGNORECASE,
