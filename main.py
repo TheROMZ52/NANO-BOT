@@ -20,7 +20,7 @@ logger = logging.getLogger("nano-ai")
 
 app = FastAPI(
     title="Nano AI",
-    version="0.3.0",
+    version="0.3.1",
     description="Persian-first Rubika AI bot",
 )
 
@@ -234,6 +234,27 @@ async def readiness():
             content={"status": "not_ready", "missing_configuration": missing},
         )
     return {"status": "ready", "service": "nano-ai"}
+
+
+@app.get("/api/health/openrouter/{setup_secret}")
+async def verify_openrouter(setup_secret: str):
+    settings = Settings.from_env()
+    expected = settings.rubika_setup_secret or ""
+    if not expected or not hmac.compare_digest(setup_secret, expected):
+        return JSONResponse(status_code=404, content={"status": "not_found"})
+    try:
+        client = OpenRouterClient(
+            settings.openrouter_api_key or "",
+            settings.openrouter_model or "",
+            settings.openrouter_base_url,
+            settings.openrouter_timeout,
+            settings.max_output_tokens,
+        )
+        await client.verify_key()
+    except OpenRouterError:
+        logger.exception("OpenRouter credential verification failed")
+        return JSONResponse(status_code=502, content={"status": "openrouter_failed"})
+    return {"status": "openrouter_ok", "model": settings.openrouter_model}
 
 
 @app.get("/api/rubika/register/{setup_secret}")
