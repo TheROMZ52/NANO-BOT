@@ -80,8 +80,7 @@ class OpenRouterClient:
                                     if parts:
                                         detail = "; ".join(parts)
                             except (ValueError, TypeError):
-                                if raw_body:
-                                    detail = raw_body[:300]
+                                detail = "Provider returned a non-JSON error body"
                             retry_after = response.headers.get("Retry-After")
                             try:
                                 delay = float(retry_after) if retry_after else 0
