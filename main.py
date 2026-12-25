@@ -258,8 +258,12 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         if not saved:
             response_text = "هنوز موردی در حافظه بلندمدت شما ذخیره نشده است."
         else:
-            entries = [f"• {str(item.get('memory', ''))[:350]}" for item in saved[:10]]
-            response_text = "موارد ذخیره‌شده در حافظه شما:\\n" + "\\n".join(entries)
+            entries = [
+                f"• {str(item.get('memory', ''))[:300]} — "
+                f"{'مشترک' if item.get('visibility') == 'shared' else 'خصوصی'}"
+                for item in saved[:10]
+            ]
+            response_text = "حافظه حساب شما:\n" + "\n".join(entries)
         await rubika.send_message(chat_id, response_text[:3500], message_id)
         return
 
