@@ -133,7 +133,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if chat_type not in {"private", "group"}:
         return
 
-    # The message sender is the account owner; chat.user_id may identify the chat owner.
+    # Use the actual sender ID as the stable account identity across Rubika chats.
     user_id = sender_id
     db = _database(settings)
     users = UserRepository(db)
@@ -184,10 +184,26 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     command = command.lower().split("@", 1)[0]
 
     # Account-level memory controls must only run in a private conversation.
+    if is_group and command == "/myid":
+        await rubika.send_message(
+            chat_id,
+            "برای دیدن شناسهٔ حساب، دستور /myid رو در گفت‌وگوی خصوصی با نانو بفرست.",
+            message_id,
+        )
+        return
+
     if is_group and command in {"/reset", "/remember", "/memory", "/forget"}:
         await rubika.send_message(
             chat_id,
             "برای مدیریت حافظه شخصی، این دستور رو در گفت‌وگوی خصوصی با نانو بفرست.",
+            message_id,
+        )
+        return
+
+    if command == "/myid":
+        await rubika.send_message(
+            chat_id,
+            f"شناسهٔ حساب روبیکای تو: {user_id}",
             message_id,
         )
         return
