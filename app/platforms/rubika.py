@@ -41,8 +41,10 @@ class RubikaClient:
 
     async def get_chat(self, chat_id: str) -> dict[str, Any]:
         data = await self.call("getChat", {"chat_id": chat_id})
-        chat = data.get("chat")
-        return chat if isinstance(chat, dict) else {}
+        nested_chat = data.get("chat")
+        if isinstance(nested_chat, dict):
+            return nested_chat
+        return data
 
     async def send_message(
         self, chat_id: str, text: str, reply_to_message_id: str | None = None
