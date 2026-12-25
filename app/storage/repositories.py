@@ -3,17 +3,62 @@ from typing import Any
 from app.storage.supabase import SupabaseREST
 
 
+class UserRepository:
+    def __init__(self, db: SupabaseREST) -> None:
+        self.db = db
+
+    async def touch(self, platform: str, user_id: str) -> Any:
+        return await self.db.upsert(
+            "nano_users",
+            {"platform": platform, "platform_user_id": user_id},
+            on_conflict="platform,platform_user_id",
+        )
+
+
+class ChatRepository:
+    def __init__(self, db: SupabaseREST) -> None:
+        self.db = db
+
+    async def touch(self, platform: str, chat_id: str, chat_type: str) -> Any:
+        return await self.db.upsert(
+            "nano_chats",
+            {"platform": platform, "chat_id": chat_id, "chat_type": chat_type},
+            on_conflict="platform,chat_id",
+        )
+
+    async def smart_mode_enabled(self, platform: str, chat_id: str) -> bool:
+        rows = await self.db.select(
+            "nano_chats",
+            columns="smart_mode_enabled",
+            filters={
+                "platform": f"eq.{platform}",
+                "chat_id": f"eq.{chat_id}",
+                "limit": "1",
+            },
+        )
+        return bool(rows and rows[0].get("smart_mode_enabled"))
+
+
 class MessageRepository:
     def __init__(self, db: SupabaseREST) -> None:
         self.db = db
 
     async def save_message(self, message: dict[str, Any]) -> Any:
-        """Insert or update one message using the platform event identity."""
         return await self.db.upsert(
             "nano_messages",
             message,
             on_conflict="platform,chat_id,message_id",
         )
+
+    async def save_message_if_new(self, message: dict[str, Any]) -> bool:
+        rows = await self.db.request(
+            "POST",
+            "nano_messages",
+            params={"on_conflict": "platform,chat_id,message_id"},
+            payload=message,
+            prefer="resolution=ignore-duplicates,return=representation",
+        )
+        return bool(rows)
 
     async def recent_messages(
         self, platform: str, chat_id: str, user_id: str, limit: int = 12
