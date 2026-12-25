@@ -1,28 +1,28 @@
 # Configuration Reference
 
-All secrets and deployment-specific values are supplied through environment variables. The application must validate required settings at startup and fail with a clear, redacted error.
+All secrets and deployment-specific values are supplied through environment variables. Never commit populated secrets to GitHub.
 
 ## Hosting
 
 - Vercel runs the FastAPI application as request-driven Python Functions.
-- Supabase provides PostgreSQL persistence.
+- Supabase provides PostgreSQL persistence through its REST/Data API.
 - OpenRouter provides model inference.
 - No long-running polling process or dedicated VPS is required in the initial webhook design.
 
-## Required settings for the completed bot
+## Environment variables
 
-| Variable | Description |
-|---|---|
-| `RUBIKA_TOKEN` | Rubika bot credential |
-| `OPENROUTER_API_KEY` | OpenRouter API key |
-| `OPENROUTER_MODEL` | Model identifier available to the account |
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase service role key; never expose to clients |
-| `WEBHOOK_SECRET` | Random secret only if supported by the verified Rubika webhook contract |
+| Variable | Required for | Description |
+|---|---|---|
+| `OPENROUTER_API_KEY` | AI requests | OpenRouter API key |
+| `OPENROUTER_MODEL` | AI requests | Model identifier available to the account |
+| `SUPABASE_URL` | Database | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Database | Server-only service role key; never expose to clients |
+| `RUBIKA_TOKEN` | Rubika adapter | Rubika bot credential; not used by the current scaffold |
+| `WEBHOOK_SECRET` | Webhook | Configure only if supported by the verified official Rubika webhook contract |
 
 ## Optional settings
 
-| Variable | Suggested default | Description |
+| Variable | Default | Description |
 |---|---:|---|
 | `APP_ENV` | `development` | Runtime environment |
 | `LOG_LEVEL` | `INFO` | Logging verbosity |
@@ -34,6 +34,12 @@ All secrets and deployment-specific values are supplied through environment vari
 | `GROUP_REPLY_COOLDOWN` | `20` | Minimum seconds between ordinary group replies |
 | `MEMORY_RETENTION_DAYS` | `30` | Raw message retention period |
 
+## Database setup
+
+The initial schema is in `supabase/migrations/202612250001_init_nano_ai.sql`. Review and apply it only to a dedicated Nano AI Supabase project. The migration enables RLS on every application table, revokes table access from `anon` and `authenticated`, and grants access to the server-side `service_role`.
+
+The current application has a Supabase REST client and repositories, but no production database has been selected or connected yet.
+
 ## Local development
 
 Install dependencies with `pip install -r requirements.txt` and run:
@@ -42,12 +48,15 @@ Install dependencies with `pip install -r requirements.txt` and run:
 uvicorn app:app --reload
 ```
 
+- `GET /api/health` reports application status and whether required provider settings exist.
+- `GET /api/health/ready` returns HTTP 503 until OpenRouter and Supabase settings are present.
+- `POST /api/rubika/webhook` currently returns HTTP 501 intentionally.
+
 ## Secret handling
 
 - Never commit a populated `.env` file.
 - Never print tokens or authorization headers in logs.
 - Rotate credentials if they are accidentally exposed.
 - Set production secrets in Vercel Project Settings, not in source files.
-- Keep the Supabase service-role key server-side only.
-- Restrict database access and apply row-level security where appropriate.
+- Keep the Supabase service-role key server-side only; it bypasses RLS.
 - Do not place API keys in prompts or chat messages.
