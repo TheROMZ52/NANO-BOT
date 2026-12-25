@@ -60,6 +60,22 @@ class MessageRepository:
         )
         return bool(rows)
 
+    async def is_assistant_message(
+        self, platform: str, chat_id: str, message_id: str
+    ) -> bool:
+        rows = await self.db.select(
+            "nano_messages",
+            columns="message_id",
+            filters={
+                "platform": f"eq.{platform}",
+                "chat_id": f"eq.{chat_id}",
+                "message_id": f"eq.{message_id}",
+                "role": "eq.assistant",
+                "limit": "1",
+            },
+        )
+        return bool(rows)
+
     async def recent_messages(
         self, platform: str, chat_id: str, user_id: str, limit: int = 12
     ) -> Any:
