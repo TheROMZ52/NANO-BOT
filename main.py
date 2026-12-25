@@ -117,7 +117,31 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         )
         return
 
-    if lowered in {"/forget", "/forget@nanoai_bot"}:
+    command, _, command_argument = text.partition(" ")
+    command = command.lower().split("@", 1)[0]
+
+    if command == "/remember":
+        memory_text = command_argument.strip()
+        if not memory_text:
+            await rubika.send_message(
+                chat_id, "روش استفاده: /remember متن موردنظر", message_id
+            )
+            return
+        await memories.add_memory("rubika", user_id, memory_text[:500])
+        await rubika.send_message(chat_id, "این مورد به حافظه شما اضافه شد. 🟣", message_id)
+        return
+
+    if command == "/memory":
+        saved = await memories.get_user_memories("rubika", user_id)
+        if not saved:
+            response_text = "هنوز موردی در حافظه بلندمدت شما ذخیره نشده است."
+        else:
+            entries = [f"• {str(item.get('memory', ''))[:350]}" for item in saved[:10]]
+            response_text = "موارد ذخیره‌شده در حافظه شما:\\n" + "\\n".join(entries)
+        await rubika.send_message(chat_id, response_text[:3500], message_id)
+        return
+
+    if command == "/forget":
         await db.request(
             "DELETE",
             "nano_memories",
