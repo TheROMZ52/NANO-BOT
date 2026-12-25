@@ -17,7 +17,7 @@ The project is designed around a platform-independent AI core, per-user memory, 
 - Official Rubika Bot API client for chat lookup, message sending, and webhook registration.
 - Protected webhook URL using a long random path secret.
 - Private chat responses and opt-in group smart mode.
-- `/start`, `/reset`, and `/forget` commands.
+- `/start`, `/remember`, `/memory`, `/forget`, and `/reset` commands for explicit user-controlled memory.
 - RLS-enabled PostgreSQL schema with public roles revoked.
 - Python runtime pinned to 3.12.
 
