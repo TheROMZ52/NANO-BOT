@@ -38,7 +38,7 @@ class Settings:
             rubika_setup_secret=os.getenv("RUBIKA_SETUP_SECRET"),
             base_url=(os.getenv("BASE_URL") or (f"https://{os.getenv('VERCEL_URL')}" if os.getenv("VERCEL_URL") else "")).rstrip("/") or None,
             max_history_messages=int(os.getenv("MAX_HISTORY_MESSAGES", "12")),
-            max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "800")),
+            max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "1200")),
             memory_retention_days=int(os.getenv("MEMORY_RETENTION_DAYS", "30")),
         )
 
