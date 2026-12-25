@@ -10,7 +10,7 @@ def markdown_to_rubika_text(value: str) -> str:
     def keep_code(match: re.Match[str]) -> str:
         code = match.group(1).strip("\n")
         code_blocks.append(code)
-        return f"\n[CODE_BLOCK_{len(code_blocks) - 1}]\n"
+        return f"\n[NANOCODE{len(code_blocks) - 1}]\n"
 
     fence = re.escape(tick) * 3
     text = re.sub(fence + r"[^\n]*\n?(.*?)" + fence, keep_code, text, flags=re.DOTALL)
@@ -30,6 +30,6 @@ def markdown_to_rubika_text(value: str) -> str:
     text = re.sub(r"\n{3,}", "\n\n", text)
 
     for index, code in enumerate(code_blocks):
-        text = text.replace(f"[CODE_BLOCK_{index}]", code)
+        text = text.replace(f"[NANOCODE{index}]", code)
 
     return text.strip()
