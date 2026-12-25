@@ -21,7 +21,11 @@ Nano AI may process messages to generate responses. Group-wide message processin
 
 - Private conversation history must never be included in group context.
 - Group context must be scoped to its own chat.
-- User memory must be scoped to the correct user.
+- User memory must be scoped to the correct Rubika account ID across that account's chats.
+- Account memory has two visibility levels: `private` and `shared`.
+- Only low-sensitivity profile facts explicitly classified as `shared` may be added to group prompts; private memories and private chat history stay excluded.
+- Explicit natural-language remember requests may be stored automatically. Sensitive or unclassified facts default to private.
+- A group reply activates Nano AI only when the replied-to message is confirmed as a message sent by Nano AI.
 - Database queries must enforce ownership and chat boundaries.
 
 ## User controls
