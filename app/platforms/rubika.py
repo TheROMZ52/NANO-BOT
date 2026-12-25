@@ -16,7 +16,7 @@ def _split_message(text: str, limit: int) -> list[str]:
         end = start + limit
         boundary = text.rfind("\n", start, end + 1)
         if boundary < start + int(limit * 0.55):
-            boundary = text.rfind(" ", start, end + 1)
+            boundary = text.rfind(" ", start, end)
         if boundary < start + int(limit * 0.55):
             boundary = end
         else:
@@ -30,12 +30,12 @@ def _split_message(text: str, limit: int) -> list[str]:
 
 def _metadata_for_chunk(
     metadata: list[dict[str, Any]] | None,
-    chunk_start: int,
+    chunk_prefix: str,
     chunk: str,
 ) -> list[dict[str, Any]]:
     if not metadata:
         return []
-    start_units = _utf16_length(chunk_start)
+    start_units = _utf16_length(chunk_prefix)
     end_units = start_units + _utf16_length(chunk)
     result: list[dict[str, Any]] = []
     for part in metadata:
