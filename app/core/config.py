@@ -12,6 +12,9 @@ class Settings:
     openrouter_timeout: float
     supabase_url: str | None
     supabase_service_role_key: str | None
+    rubika_token: str | None
+    webhook_secret: str | None
+    rubika_setup_secret: str | None
     max_history_messages: int
     max_output_tokens: int
     memory_retention_days: int
@@ -29,6 +32,9 @@ class Settings:
             openrouter_timeout=float(os.getenv("OPENROUTER_TIMEOUT", "45")),
             supabase_url=os.getenv("SUPABASE_URL", "").rstrip("/") or None,
             supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY"),
+            rubika_token=os.getenv("RUBIKA_TOKEN"),
+            webhook_secret=os.getenv("WEBHOOK_SECRET"),
+            rubika_setup_secret=os.getenv("RUBIKA_SETUP_SECRET"),
             max_history_messages=int(os.getenv("MAX_HISTORY_MESSAGES", "12")),
             max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "800")),
             memory_retention_days=int(os.getenv("MEMORY_RETENTION_DAYS", "30")),
@@ -41,3 +47,7 @@ class Settings:
     @property
     def openrouter_configured(self) -> bool:
         return bool(self.openrouter_api_key and self.openrouter_model)
+
+    @property
+    def rubika_configured(self) -> bool:
+        return bool(self.rubika_token and self.webhook_secret)
