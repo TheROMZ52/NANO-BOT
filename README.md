@@ -4,7 +4,7 @@
 
 The project is designed around a platform-independent AI core, per-user memory, configurable personality, and a privacy-aware smart group response system.
 
-> Current status: documentation and project blueprint. Runtime implementation has not started yet.
+> Current status: hosting scaffold and project blueprint. Rubika message processing and the AI conversation flow are not implemented yet.
 
 ## Planned capabilities
 
@@ -17,49 +17,65 @@ The project is designed around a platform-independent AI core, per-user memory, 
 - Decide whether a group message deserves a response instead of replying to every message.
 - Provide health checks, structured logs, error handling, and deployment documentation.
 
-## Architecture at a glance
+## Hosting architecture
 
 ```text
-Rubika
-  |
-  v
-Rubika Adapter
-  |
-  v
-Message Processor
-  |
-  v
-Smart Response Filter
-  |
-  +------ Memory Manager (PostgreSQL / optional Redis)
-  |
-  +------ Personality and Context Builder
-  |
-  v
-OpenRouter AI Engine
-  |
-  v
-Response Handler
-  |
-  v
-Rubika
+Rubika Webhook
+     |
+     v
+Vercel Python Functions (FastAPI)
+     |
+     +------ OpenRouter (LLM)
+     |
+     +------ Supabase PostgreSQL (history and memory)
+     |
+     v
+Rubika Bot API (outbound reply)
 ```
 
-## Planned technology
+Vercel handles request-driven webhook/API execution. Supabase provides persistent PostgreSQL storage. OpenRouter provides the model API. No dedicated VPS is planned for the first release.
 
-| Area | Planned choice |
+## Technology
+
+| Area | Choice |
 |---|---|
 | Language | Python |
-| Async HTTP and webhook server | aiohttp |
-| Rubika integration | Isolated adapter using the supported Rubika Bot API |
+| Web application | FastAPI (ASGI) |
+| Async HTTP | aiohttp |
+| Hosting | Vercel Hobby (subject to plan limits and eligibility) |
 | LLM provider | OpenRouter |
-| Main database | PostgreSQL |
-| Optional cache | Redis |
-| HTTP client | aiohttp |
-| Deployment | Docker |
-| Tests | pytest and async test utilities |
+| Database | Supabase PostgreSQL |
+| Repository and CI | GitHub |
+| Local development | Python + Uvicorn |
+| Tests | pytest + HTTPX |
 
-The exact Rubika API methods and payloads must be verified against current official documentation before implementing the adapter.
+The exact Rubika API methods, webhook verification mechanism, and payloads must be verified against current official documentation before implementing the adapter.
+
+## Repository layout
+
+- `app.py` — FastAPI entrypoint used by Vercel.
+- `system_prompt.txt` — assistant personality.
+- `docs/` — architecture, structure, roadmap, configuration, and privacy.
+- `requirements.txt` — Python dependencies.
+
+## Local development
+
+1. Create a virtual environment.
+2. Install dependencies with `pip install -r requirements.txt`.
+3. Run locally with `uvicorn app:app --reload`.
+4. Check `/api/health`.
+
+The Rubika webhook intentionally remains unavailable until its official request format and authentication behavior are verified and the adapter is implemented.
+
+## Deployment outline
+
+1. Import this GitHub repository into Vercel.
+2. Set the required environment variables in Vercel Project Settings.
+3. Deploy the FastAPI application.
+4. Configure the Rubika webhook only after the adapter and verification logic are complete.
+5. Configure Supabase and OpenRouter credentials as server-side environment variables.
+
+Do not deploy real credentials in GitHub files. Never commit API keys, bot tokens, database passwords, webhook secrets, or private user data.
 
 ## Documentation
 
@@ -68,19 +84,6 @@ The exact Rubika API methods and payloads must be verified against current offic
 - [Roadmap](docs/ROADMAP.md)
 - [Configuration reference](docs/CONFIGURATION.md)
 - [Privacy and group behavior](docs/PRIVACY.md)
-
-## Initial setup
-
-The repository currently contains the project blueprint only. Installation and run commands will be added when the first executable version is implemented.
-
-1. Read the architecture and privacy documents.
-2. Create environment variables from `.env.example`.
-3. Configure Rubika credentials and an OpenRouter API key privately.
-4. Implement and test each milestone in the roadmap.
-
-## Configuration safety
-
-Never commit real API keys, bot tokens, database passwords, webhook secrets, or private user data. Use environment variables and keep local `.env` files out of Git.
 
 ## Project identity
 
