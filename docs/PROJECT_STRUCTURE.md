@@ -1,46 +1,22 @@
-# Planned Project Structure
+# Project Structure
 
-This is the target structure for the first maintainable implementation. Only files explicitly listed as implemented should be considered runnable.
+This is the target structure for the first maintainable implementation. Files marked as implemented are committed; other modules remain planned.
 
 ```text
 NANO-BOT/
 ├── app.py
 ├── app/
-│   ├── __init__.py
 │   ├── core/
-│   │   ├── __init__.py
-│   │   ├── config.py
-│   │   └── logging.py
-│   ├── adapters/
-│   │   └── rubika/
-│   │       ├── __init__.py
-│   │       ├── client.py
-│   │       ├── webhook.py
-│   │       ├── mapper.py
-│   │       └── sender.py
-│   ├── ai/
-│   │   ├── __init__.py
-│   │   ├── openrouter.py
-│   │   ├── prompts.py
-│   │   └── context_builder.py
-│   ├── services/
-│   │   ├── __init__.py
-│   │   ├── message_processor.py
-│   │   ├── response_filter.py
-│   │   ├── memory_manager.py
-│   │   └── conversation_manager.py
-│   ├── storage/
-│   │   ├── __init__.py
-│   │   ├── supabase.py
-│   │   ├── models.py
-│   │   └── repositories.py
-│   └── schemas/
-│       ├── __init__.py
-│       ├── messages.py
-│       └── ai.py
+│   │   └── config.py
+│   └── storage/
+│       ├── supabase.py
+│       └── repositories.py
+├── supabase/
+│   └── migrations/
+│       └── 202612250001_init_nano_ai.sql
 ├── tests/
-│   ├── unit/
-│   └── integration/
+│   └── unit/
+│       └── test_config.py
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── PROJECT_STRUCTURE.md
@@ -49,27 +25,32 @@ NANO-BOT/
 │   └── PRIVACY.md
 ├── system_prompt.txt
 ├── requirements.txt
+├── .python-version
 ├── .env.example
-├── .gitignore
-└── vercel.json (optional; add only when configuration is needed)
+└── .gitignore
 ```
 
-## Module responsibilities
+## Implemented modules
 
 | Module | Responsibility |
 |---|---|
-| `app.py` | FastAPI ASGI entrypoint detected by Vercel |
-| `app/core/config.py` | Load and validate environment configuration |
-| `app/adapters/rubika/` | Rubika-specific webhook, mapping, and send integration |
-| `app/ai/openrouter.py` | OpenRouter API client |
-| `app/ai/prompts.py` | Load and compose personality prompts |
-| `app/ai/context_builder.py` | Build safe model context |
-| `app/services/response_filter.py` | Decide whether a group message needs a reply |
-| `app/services/memory_manager.py` | Read, write, summarize, and reset user memory |
-| `app/services/conversation_manager.py` | Maintain isolated chat sessions |
-| `app/storage/` | Supabase/PostgreSQL access and repositories |
-| `app/schemas/` | Internal validated data structures |
-| `tests/` | Unit and integration tests |
+| `app.py` | FastAPI entrypoint and health/readiness endpoints for Vercel |
+| `app/core/config.py` | Read environment configuration without exposing secrets |
+| `app/storage/supabase.py` | Async PostgREST client using server-only credentials |
+| `app/storage/repositories.py` | Message-history and long-term-memory repository methods |
+| `supabase/migrations/` | Initial PostgreSQL schema and access controls |
+| `tests/unit/test_config.py` | Configuration tests |
+
+## Planned modules
+
+- `app/adapters/rubika/`: webhook verification, event mapping, and outbound message client.
+- `app/ai/openrouter.py`: OpenRouter Chat Completions client.
+- `app/ai/prompts.py`: personality prompt loader.
+- `app/ai/context_builder.py`: safe context assembly.
+- `app/services/response_filter.py`: smart group response decision.
+- `app/services/memory_manager.py`: memory lifecycle and retention.
+- `app/services/conversation_manager.py`: session isolation and history windows.
+- `tests/integration/`: provider, database, and adapter integration tests.
 
 ## Dependency direction
 
@@ -77,5 +58,4 @@ NANO-BOT/
 - Application services may call AI and storage interfaces.
 - AI and storage modules must not import Rubika-specific code.
 - Configuration is shared through injected settings, not scattered environment reads.
-- No module should create an outbound HTTP client for every operation; use request-scoped async clients or a lifecycle mechanism supported by the serverless runtime.
 - Never depend on in-memory state for durable sessions, memory, or webhook deduplication.
