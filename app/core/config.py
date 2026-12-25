@@ -15,6 +15,7 @@ class Settings:
     rubika_token: str | None
     webhook_secret: str | None
     rubika_setup_secret: str | None
+    nano_owner_rubika_id: str | None
     base_url: str | None
     max_history_messages: int
     max_output_tokens: int
@@ -36,6 +37,7 @@ class Settings:
             rubika_token=os.getenv("RUBIKA_TOKEN"),
             webhook_secret=os.getenv("WEBHOOK_SECRET"),
             rubika_setup_secret=os.getenv("RUBIKA_SETUP_SECRET"),
+            nano_owner_rubika_id=os.getenv("NANO_OWNER_RUBIKA_ID") or None,
             base_url=(os.getenv("BASE_URL") or (f"https://{os.getenv('VERCEL_URL')}" if os.getenv("VERCEL_URL") else "")).rstrip("/") or None,
             max_history_messages=int(os.getenv("MAX_HISTORY_MESSAGES", "12")),
             max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "1200")),
