@@ -83,7 +83,7 @@ class MemoryRepository:
     async def get_user_memories(self, platform: str, user_id: str) -> Any:
         return await self.db.select(
             "nano_memories",
-            columns="id,memory,updated_at",
+            columns="id,memory,visibility,updated_at",
             filters={
                 "platform": f"eq.{platform}",
                 "user_id": f"eq.{user_id}",
@@ -92,10 +92,34 @@ class MemoryRepository:
             },
         )
 
+    async def get_shared_memories(self, platform: str, user_id: str) -> Any:
+        return await self.db.select(
+            "nano_memories",
+            columns="id,memory,visibility,updated_at",
+            filters={
+                "platform": f"eq.{platform}",
+                "user_id": f"eq.{user_id}",
+                "visibility": "eq.shared",
+                "order": "updated_at.desc",
+                "limit": "20",
+            },
+        )
+
     async def add_memory(
-        self, platform: str, user_id: str, memory: str
+        self,
+        platform: str,
+        user_id: str,
+        memory: str,
+        visibility: str = "private",
     ) -> Any:
+        if visibility not in {"private", "shared"}:
+            raise ValueError("Invalid memory visibility")
         return await self.db.insert(
             "nano_memories",
-            {"platform": platform, "user_id": user_id, "memory": memory},
+            {
+                "platform": platform,
+                "user_id": user_id,
+                "memory": memory,
+                "visibility": visibility,
+            },
         )
