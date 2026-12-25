@@ -19,7 +19,7 @@ def markdown_to_rubika_text(value: str) -> str:
     text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.MULTILINE)
     text = re.sub(r"^\s{0,3}>\s?", "│ ", text, flags=re.MULTILINE)
     text = re.sub(r"^\s*[-*_]{3,}\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"!?\\[([^\\]]+)\\]\\((https?://[^\\s)]+)(?:\\s+[^)]*)?\\)", r"\1 (\2)", text)
+    text = re.sub(r"!?\[([^\]]+)\]\((https?://[^\s)]+)(?:\s+[^)]*)?\)", r"\1 (\2)", text)
     text = re.sub(r"\*\*(.*?)\*\*|__(.*?)__", lambda m: m.group(1) or m.group(2), text, flags=re.DOTALL)
     text = re.sub(r"(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)", r"\1", text, flags=re.DOTALL)
     text = re.sub(r"(?<!_)\_(?!\s)(.+?)(?<!\s)\_(?!_)", r"\1", text, flags=re.DOTALL)
