@@ -14,7 +14,7 @@ def _split_message(text: str, limit: int) -> list[str]:
     start = 0
     while len(text) - start > limit:
         end = start + limit
-        boundary = text.rfind("\n", start, end + 1)
+        boundary = text.rfind("\n", start, end)
         if boundary < start + int(limit * 0.55):
             boundary = text.rfind(" ", start, end)
         if boundary < start + int(limit * 0.55):
