@@ -63,40 +63,85 @@ class OpenRouterClient:
                         headers=headers,
                         json=payload,
                     ) as response:
-                        if response.status == 429:
-                            raw_body = await response.text()
-                            detail = "No provider detail returned"
-                            try:
-                                error_data = await response.json(content_type=None)
-                                error = error_data.get("error", {})
-                                if isinstance(error, dict):
-                                    message = error.get("message")
-                                    code = error.get("code")
-                                    parts = []
-                                    if isinstance(code, (str, int)):
-                                        parts.append(f"code={code}")
-                                    if isinstance(message, str):
-                                        parts.append(message[:300])
-                                    if parts:
-                                        detail = "; ".join(parts)
-                            except (ValueError, TypeError):
-                                detail = "Provider returned a non-JSON error body"
-                            retry_after = response.headers.get("Retry-After")
-                            try:
-                                delay = float(retry_after) if retry_after else 0
-                            except ValueError:
-                                delay = 0
-                            if attempt < 2 and 0 < delay <= 4:
-                                await asyncio.sleep(delay)
-                                continue
-                            raise OpenRouterError(
-                                f"OpenRouter HTTP 429; model={self.model}; detail={detail}"
-                            )
                         if response.status >= 400:
-                            raw_body = await response.text()
+                            status = response.status
+                            error_data: dict[str, Any] = {}
+                            try:
+                                parsed = await response.json(content_type=None)
+                                if isinstance(parsed, dict):
+                                    candidate = parsed.get("error", {})
+                                    if isinstance(candidate, dict):
+                                        error_data = candidate
+                            except (ValueError, TypeError):
+                                pass
+
+                            metadata = error_data.get("metadata")
+                            if not isinstance(metadata, dict):
+                                metadata = {}
+
+                            def safe_value(value: Any, limit: int = 120) -> str:
+                                if not isinstance(value, (str, int, float, bool)):
+                                    return ""
+                                return str(value).replace("\\r", " ").replace("\\n", " ")[:limit]
+
+                            details: list[str] = []
+                            for field in ("code",):
+                                value = safe_value(error_data.get(field), 32)
+                                if value:
+                                    details.append(f"{field}={value}")
+                            for field in ("error_type", "provider_code", "limit_source"):
+                                value = safe_value(metadata.get(field), 80)
+                                if value:
+                                    details.append(f"{field}={value}")
+
+                            header_names = (
+                                "Retry-After",
+                                "X-RateLimit-Limit",
+                                "X-RateLimit-Remaining",
+                                "X-RateLimit-Reset",
+                                "X-Should-Retry",
+                                "X-Ratelimit-Limit-Tokens",
+                                "X-Ratelimit-Remaining-Tokens",
+                                "X-Ratelimit-Reset-Tokens",
+                                "X-Ratelimit-Limit-Requests",
+                                "X-Ratelimit-Remaining-Requests",
+                                "X-Ratelimit-Reset-Requests",
+                            )
+                            response_headers = []
+                            for name in header_names:
+                                value = response.headers.get(name)
+                                if value is not None:
+                                    response_headers.append(f"{name}={safe_value(value, 80)}")
+
+                            if status == 429:
+                                message = safe_value(error_data.get("message"), 140)
+                                if message:
+                                    details.append(f"message={message}")
+                                if response_headers:
+                                    details.append("headers[" + ", ".join(response_headers) + "]")
+
+                                retry_after = response.headers.get("Retry-After")
+                                try:
+                                    delay = float(retry_after) if retry_after else 0
+                                except (TypeError, ValueError):
+                                    delay = 0
+                                should_retry = response.headers.get("X-Should-Retry", "").lower()
+                                if (
+                                    attempt < 2
+                                    and should_retry != "false"
+                                    and 0 < delay <= 4
+                                ):
+                                    await asyncio.sleep(delay)
+                                    continue
+
+                                detail = "; ".join(details) if details else "No structured provider detail returned"
+                                raise OpenRouterError(
+                                    f"OpenRouter HTTP 429; model={self.model}; detail={detail}"
+                                )
+
+                            detail = "; ".join(details) if details else "No structured error detail returned"
                             raise OpenRouterError(
-                                f"OpenRouter request failed with HTTP {response.status}; "
-                                f"detail={raw_body[:300]}"
+                                f"OpenRouter request failed with HTTP {status}; detail={detail}"
                             )
                         data = await response.json(content_type=None)
                         break
