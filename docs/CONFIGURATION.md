@@ -7,18 +7,19 @@ All secrets and deployment-specific values are supplied through environment vari
 - Vercel runs the FastAPI application as request-driven Python Functions.
 - Supabase provides PostgreSQL persistence through its REST/Data API.
 - OpenRouter provides model inference.
-- No long-running polling process or dedicated VPS is required in the initial webhook design.
+- No long-running polling process or dedicated VPS is required.
 
-## Environment variables
+## Required environment variables
 
-| Variable | Required for | Description |
-|---|---|---|
-| `OPENROUTER_API_KEY` | AI requests | OpenRouter API key |
-| `OPENROUTER_MODEL` | AI requests | Model identifier available to the account |
-| `SUPABASE_URL` | Database | Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Database | Server-only service role key; never expose to clients |
-| `RUBIKA_TOKEN` | Rubika adapter | Rubika bot credential; not used by the current scaffold |
-| `WEBHOOK_SECRET` | Webhook | Configure only if supported by the verified official Rubika webhook contract |
+| Variable | Description |
+|---|---|
+| `OPENROUTER_API_KEY` | OpenRouter API key |
+| `OPENROUTER_MODEL` | Model identifier; `openrouter/free` selects an available free text model |
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase credential; never expose to clients |
+| `RUBIKA_TOKEN` | Rubika bot credential |
+| `WEBHOOK_SECRET` | Long random secret embedded in the webhook URL path |
+| `RUBIKA_SETUP_SECRET` | Temporary one-time secret for webhook registration; remove after successful setup |
 
 ## Optional settings
 
@@ -28,29 +29,43 @@ All secrets and deployment-specific values are supplied through environment vari
 | `LOG_LEVEL` | `INFO` | Logging verbosity |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter API base URL |
 | `OPENROUTER_TIMEOUT` | `45` | Request timeout in seconds |
-| `MAX_HISTORY_MESSAGES` | `12` | Maximum recent messages per session |
+| `MAX_HISTORY_MESSAGES` | `12` | Maximum recent messages per user and chat |
 | `MAX_OUTPUT_TOKENS` | `800` | Response token ceiling |
-| `GROUP_SMART_MODE` | `true` | Enable smart group filtering globally |
-| `GROUP_REPLY_COOLDOWN` | `20` | Minimum seconds between ordinary group replies |
-| `MEMORY_RETENTION_DAYS` | `30` | Raw message retention period |
+| `MEMORY_RETENTION_DAYS` | `30` | Planned raw-message retention setting |
 
 ## Database setup
 
-The initial schema is in `supabase/migrations/202612250001_init_nano_ai.sql`. Review and apply it only to a dedicated Nano AI Supabase project. The migration enables RLS on every application table, revokes table access from `anon` and `authenticated`, and grants access to the server-side `service_role`.
+The initial schema is in `supabase/migrations/202612250001_init_nano_ai.sql`. It enables RLS on every application table, revokes table access from `anon` and `authenticated`, and grants access to the server-side `service_role`.
 
-The current application has a Supabase REST client and repositories, but no production database has been selected or connected yet.
+The application uses a server-side Supabase REST client. Never place the service-role credential in client-side code.
+
+## Rubika webhook
+
+The application uses the official Rubika Bot API:
+
+- `POST /api/rubika/webhook/{secret}` receives `NewMessage` updates.
+- `GET /api/rubika/register/{setup_secret}` registers `ReceiveUpdate` and `ReceiveInlineMessage` endpoints through `updateBotEndpoints`.
+- The registration route is protected by a temporary one-time secret. Remove `RUBIKA_SETUP_SECRET` from Vercel after successful registration.
+- The permanent webhook secret is embedded in the URL path because the official webhook documentation does not specify a signed request header.
+- Only text messages from human users are processed. Other update types are acknowledged and ignored.
+
+## Group behavior and consent
+
+Private chats are enabled by default. Group smart mode is disabled by default per chat. It must only be enabled after an authorized group administrator has opted in and members have been informed that eligible messages may be processed by Nano AI and OpenRouter.
+
+Rubika documents that group bots normally receive only messages directed to them or command messages. Receiving all group messages requires enabling the relevant setting in BotFather. Do not enable that setting for groups without administrator approval and member notice.
 
 ## Local development
 
 Install dependencies with `pip install -r requirements.txt` and run:
 
 ```bash
-uvicorn app:app --reload
+uvicorn main:app --reload
 ```
 
-- `GET /api/health` reports application status and whether required provider settings exist.
-- `GET /api/health/ready` returns HTTP 503 until OpenRouter and Supabase settings are present.
-- `POST /api/rubika/webhook` currently returns HTTP 501 intentionally.
+- `GET /api/health` reports whether provider settings exist.
+- `GET /api/health/ready` checks required configuration presence.
+- `POST /api/rubika/webhook/{secret}` is the protected event receiver.
 
 ## Secret handling
 
