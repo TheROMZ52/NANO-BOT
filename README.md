@@ -2,9 +2,9 @@
 
 **Nano AI** is a Persian-first conversational AI bot for Rubika, powered by models available through OpenRouter.
 
-The project is designed around a platform-independent AI core, per-user memory, configurable personality, and a privacy-aware smart group response system.
+The project is designed around a platform-independent AI core, account-level memory with private/shared visibility, configurable personality, and privacy-aware group replies.
 
-> Current status: FastAPI webhook receiver, official Rubika Bot API client, OpenRouter chat-completions client, Supabase persistence, private-chat history, and basic memory deletion commands are implemented. Production webhook registration is a separate one-time setup step.
+> Current status: FastAPI webhook receiver, Rubika Bot API client, OpenRouter chat-completions client, Supabase persistence, per-chat history, account-level shared profile memory, reply-based group activation, and formatted outgoing messages are implemented. Production webhook registration is a separate one-time setup step.
 
 ## Implemented
 
@@ -17,13 +17,17 @@ The project is designed around a platform-independent AI core, per-user memory, 
 - Official Rubika Bot API client for chat lookup, message sending, and webhook registration.
 - Protected webhook URL using a long random path secret.
 - Private chat responses and opt-in group smart mode.
-- `/start`, `/remember`, `/memory`, `/forget`, and `/reset` commands for explicit user-controlled memory.
+- `/start`, `/remember`, `/memory`, `/forget`, and `/reset` commands for user-controlled account memory.
+- Natural-language memory capture for explicit requests such as «یادت باشه من ...».
+- Separate `shared` profile facts and `private` memories; only low-sensitivity profile facts enter group prompts.
+- Group replies when a user replies to a message previously sent by Nano AI, without requiring a name prefix.
+- Rubika message metadata for supported bold, italic, code, quote, spoiler, strike, underline, and link formatting.
 - RLS-enabled PostgreSQL schema with public roles revoked.
 - Python runtime pinned to 3.12.
 
 ## Group privacy
 
-Group smart mode is off by default for each chat. Enable it only after an authorized group administrator has opted in and group members have been informed about AI processing. Rubika requires the "receive all group messages" setting in BotFather to be enabled before the bot can receive ordinary group messages. Without that setting, the bot only receives messages directed to it or command messages.
+Group smart mode is off by default for each chat. Enable it only after an authorized group administrator has opted in and group members have been informed about AI processing. Rubika's bot configuration must permit receiving ordinary group messages before smart mode can process them. Without that platform permission, the bot can only process messages Rubika delivers to it, such as directed messages and commands.
 
 ## Hosting architecture
 
