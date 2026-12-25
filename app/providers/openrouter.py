@@ -1,7 +1,11 @@
 import asyncio
+import logging
 from typing import Any
 
 import aiohttp
+
+
+logger = logging.getLogger("nano-ai.openrouter")
 
 
 class OpenRouterError(RuntimeError):
@@ -148,6 +152,17 @@ class OpenRouterClient:
                                 f"OpenRouter request failed with HTTP {status}; detail={detail}"
                             )
                         data = await response.json(content_type=None)
+                        served_model = data.get("model") if isinstance(data, dict) else None
+                        if isinstance(served_model, str):
+                            safe_model = "".join(
+                                char if char.isprintable() else " "
+                                for char in served_model
+                            )[:120]
+                            logger.warning(
+                                "OpenRouter request succeeded; requested_model=%s; served_model=%s",
+                                self.model[:120],
+                                safe_model,
+                            )
                         break
         except OpenRouterError:
             raise
