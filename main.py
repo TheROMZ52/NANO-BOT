@@ -297,9 +297,12 @@ async def register_rubika_webhook(setup_secret: str):
         )
 
     rubika = RubikaClient(settings.rubika_token)
+    if not settings.base_url:
+        return JSONResponse(
+            status_code=503, content={"status": "missing_base_url"}
+        )
     webhook_url = (
-        "https://nano-bot-the-romz-52.vercel.app/api/rubika/webhook/"
-        f"{settings.webhook_secret}"
+        f"{settings.base_url}/api/rubika/webhook/{settings.webhook_secret}"
     )
     try:
         await rubika.update_endpoint(webhook_url, "ReceiveUpdate")
