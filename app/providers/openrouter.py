@@ -24,6 +24,24 @@ class OpenRouterClient:
         self.timeout = aiohttp.ClientTimeout(total=timeout_seconds)
         self.max_output_tokens = max(64, min(max_output_tokens, 4096))
 
+    async def verify_key(self) -> bool:
+        timeout = aiohttp.ClientTimeout(total=min(self.timeout.total or 10, 10))
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(
+                    f"{self.base_url}/models?limit=1",
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                ) as response:
+                    if response.status == 401 or response.status == 403:
+                        raise OpenRouterError("OpenRouter rejected the API key")
+                    if response.status >= 400:
+                        raise OpenRouterError(
+                            f"OpenRouter verification failed with HTTP {response.status}"
+                        )
+                    return True
+        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            raise OpenRouterError("OpenRouter verification request failed") from exc
+
     async def complete(self, messages: list[dict[str, str]]) -> str:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -49,8 +67,6 @@ class OpenRouterClient:
                         )
                     data = await response.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            if isinstance(exc, OpenRouterError):
-                raise
             raise OpenRouterError("OpenRouter connection failed") from exc
 
         try:
