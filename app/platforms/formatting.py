@@ -57,7 +57,11 @@ def markdown_to_rubika_message(value: str) -> tuple[str, list[dict[str, Any]]]:
     for match in _TOKEN.finditer(source):
         literal = source[cursor:match.start()]
         output.append(literal)
-        kind = match.lastgroup
+        kind = next(
+            (name for name in ("pre", "link", "bold", "italic", "mono", "underline", "strike", "spoiler", "quote")
+             if match.group(name) is not None),
+            None,
+        )
         if kind == "link":
             visible = match.group("link_text")
             start = _utf16_length("".join(output))
