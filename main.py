@@ -72,12 +72,9 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         return
 
     rubika = RubikaClient(settings.rubika_token or "")
-    chat = await rubika.get_chat(chat_id)
-    chat_type = _chat_type(chat.get("chat_type"))
-    if chat_type not in {"private", "group"}:
-        return
 
-    # Keep onboarding independent from database availability.
+    # A direct /start reply must not depend on getChat or Supabase.
+    # This also makes onboarding resilient to variations in getChat payloads.
     lowered = text.lower()
     if lowered in {"/start", "/start@nanoai_bot"}:
         await rubika.send_message(
@@ -87,6 +84,11 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             "و برای پاک‌کردن حافظه از /forget استفاده کن.",
             message_id,
         )
+        return
+
+    chat = await rubika.get_chat(chat_id)
+    chat_type = _chat_type(chat.get("chat_type"))
+    if chat_type not in {"private", "group"}:
         return
 
     user_id = str(chat.get("user_id") or sender_id)
