@@ -45,10 +45,10 @@ def test_long_messages_are_split_without_losing_content():
 
 
 def test_metadata_is_rebased_for_each_message_chunk():
-    metadata = [{"type": "Bold", "from_index": 4, "length": 8}]
+    metadata = [{"type": "Bold", "from_index": 7, "length": 9}]
     chunk_metadata = _metadata_for_chunk(metadata, "prefix ", "bold text")
 
-    assert chunk_metadata == [{"type": "Bold", "from_index": 0, "length": 8}]
+    assert chunk_metadata == [{"type": "Bold", "from_index": 0, "length": 9}]
 
 
 def test_natural_remember_phrase_creates_shareable_profile_memory():
