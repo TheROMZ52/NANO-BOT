@@ -12,61 +12,54 @@ Primary requirements:
 4. Maintain optional long-term memories for each user.
 5. Apply a configurable personality prompt.
 6. Use a smart group filter to avoid unnecessary replies.
-7. Provide reliable error handling, observability, and privacy controls.
+7. Deploy without a dedicated VPS using Vercel Functions and Supabase.
 
-## 2. High-level components
+## 2. Hosting topology
 
 ```text
                     RUBIKA
                        |
                        v
-              +------------------+
-              | Rubika Adapter   |
-              | receive / send   |
-              +------------------+
+              Rubika Webhook (HTTPS)
                        |
                        v
-              +------------------+
-              | Message Processor|
-              | normalize event  |
-              +------------------+
-                       |
-                       v
-              +------------------+
-              | Smart Response   |
-              | Filter           |
-              +------------------+
+              Vercel Python Runtime
+                 FastAPI / ASGI
                        |
              +---------+----------+
              |                    |
              v                    v
-      +--------------+    +------------------+
-      | Memory       |    | Context Builder  |
-      | Manager      |    | + Personality    |
-      +--------------+    +------------------+
+       OpenRouter API       Supabase PostgreSQL
+       model inference      history / memory / settings
              |                    |
              +---------+----------+
                        |
                        v
-              +------------------+
-              | OpenRouter Engine|
-              | Chat Completions |
-              +------------------+
-                       |
-                       v
-              +------------------+
-              | Response Handler|
-              +------------------+
-                       |
-                       v
-                    RUBIKA
+               Rubika Bot API
+                 outbound reply
 ```
 
-## 3. Rubika adapter
+Vercel Functions are request-driven. They are not a permanently running polling process. The application must acknowledge webhook deliveries promptly, be safe under retries, and avoid relying on in-memory state between invocations. Durable work must be stored in PostgreSQL or an explicitly configured queue.
+
+## 3. Application components
+
+- **FastAPI entrypoint:** exposes health and Rubika webhook routes.
+- **Rubika adapter:** verifies and normalizes platform events, and sends replies.
+- **Message processor:** coordinates filtering, context, model calls, and persistence.
+- **Smart response filter:** decides whether a group message merits a reply.
+- **Memory manager:** manages user memory and conversation history.
+- **Context builder:** assembles permitted history and personality context.
+- **OpenRouter client:** calls the configured model.
+- **Supabase repository:** persists data in PostgreSQL.
+
+Keep platform and provider integrations behind interfaces so they can be replaced independently.
+
+## 4. Rubika adapter
 
 Responsibilities:
 
-- Receive updates using a currently supported Rubika delivery method.
+- Receive updates using a currently supported Rubika webhook mechanism.
+- Validate webhook authenticity using the official mechanism, if provided.
 - Normalize platform-specific events into an internal message format.
 - Extract chat ID, sender ID, message ID, timestamp, text, reply metadata, and group/private context when available.
 - Send text responses and handle platform errors and rate limits.
@@ -90,7 +83,7 @@ A normalized event should contain fields equivalent to:
 
 Only fields actually supplied by the platform should be populated.
 
-## 4. Smart response filter
+## 5. Smart response filter
 
 The filter decides whether a group message should be passed to the LLM.
 
@@ -101,7 +94,7 @@ Suggested decision sequence:
 3. Check whether smart replies are enabled for the group.
 4. Always consider direct messages and explicit bot mentions.
 5. Detect replies to a previous Nano AI message when reply metadata is available.
-6. For ordinary group messages, use lightweight relevance rules and recent conversation context.
+6. For ordinary group messages, use lightweight relevance rules and recent permitted group context.
 7. If confidence is low, stay silent.
 8. Apply cooldowns and per-group rate limits.
 
@@ -109,7 +102,7 @@ The first implementation should use deterministic rules plus a lightweight relev
 
 The filter must not attempt to secretly collect messages. Group administrators should explicitly enable the feature, and group members should be informed that messages may be processed by an external AI provider.
 
-## 5. Memory architecture
+## 6. Memory architecture
 
 Memory has two distinct layers.
 
@@ -136,12 +129,13 @@ Memory requirements:
 
 ### Storage roles
 
-- PostgreSQL: authoritative storage for users, chats, messages, memories, and settings.
-- Redis: optional cache, short-lived context, cooldowns, and deduplication keys.
+- **Supabase PostgreSQL:** authoritative storage for users, chats, messages, memories, and settings.
+- **Vercel runtime memory:** temporary request-local data only; never the source of truth.
+- **Redis:** not required for the initial release. Add a managed cache only if measured load requires it.
 
-Redis is not the source of truth.
+Use a server-side Supabase credential only in Vercel environment variables. Never expose a service-role key to client-side code or commit it to Git.
 
-## 6. Personality and context builder
+## 7. Personality and context builder
 
 The system prompt lives in `system_prompt.txt` and is loaded by the personality service.
 
@@ -155,7 +149,7 @@ The context builder assembles:
 
 Apply a configurable context window and token budget. Never send unrelated users' private conversations as context.
 
-## 7. OpenRouter engine
+## 8. OpenRouter engine
 
 Use the OpenRouter Chat Completions endpoint:
 
@@ -175,24 +169,29 @@ The engine is responsible for:
 
 Do not expose provider keys to Rubika users or commit them to the repository.
 
-## 8. Reliability
+## 9. Serverless reliability
 
-- Async I/O for network and database operations.
-- Request timeouts and bounded retries for transient errors.
-- No infinite retry loops.
-- Deduplicate incoming events using platform and message identifiers.
-- Avoid sending duplicate responses after webhook retries.
-- Structured logs with secrets and message contents redacted by default.
-- Health endpoint for service and dependency status.
-- Graceful shutdown and database connection cleanup.
+- Treat every webhook delivery as potentially duplicated.
+- Persist an event/idempotency key before processing.
+- Keep request-scoped state local to the request.
+- Do not rely on background tasks that continue after a function response.
+- Use bounded timeouts and retries; retry only operations safe to repeat.
+- Keep processing within the configured Vercel function duration.
+- For longer jobs, introduce a durable queue rather than an in-process worker.
+- Redact credentials and message contents from logs by default.
+- Expose a health endpoint that does not leak secrets or internal connection details.
 
-## 9. Deployment
+## 10. Deployment
 
-Initial target: one Dockerized service containing the aiohttp webhook server and bot worker. PostgreSQL is required for persistent data. Redis is optional.
+Initial hosting target:
 
-A later scale-out design may separate webhook ingestion, message processing, and outbound delivery into workers backed by a queue. Do not introduce distributed infrastructure until usage requires it.
+- Vercel Hobby for the FastAPI Python application, subject to current plan eligibility, usage limits, and function-duration limits.
+- Supabase Free for PostgreSQL, subject to database size, inactivity, and service limits.
+- OpenRouter for model access; model pricing and free-tier availability are separate from hosting costs.
 
-## 10. Design principles
+There is no dedicated VPS and no always-on polling worker in this design. Configure the Rubika webhook only after its official delivery and verification requirements have been confirmed.
+
+## 11. Design principles
 
 - Platform adapter is separate from AI logic.
 - Provider integration is replaceable.
