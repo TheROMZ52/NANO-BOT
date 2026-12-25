@@ -17,7 +17,7 @@ _SENSITIVE = re.compile(
 )
 
 _SAFE_INTEREST = re.compile(
-    r"(دوست\s+دارم|علاقه(?:‌مند)?\s*(?:دارم|هستم)|مورد\s+علاقه|"
+    r"(دوست\s+دارم|علاقه\s+به|علاقه(?:‌مند)?\s*(?:دارم|هستم)|مورد\s+علاقه|"
     r"ترجیح\s+می\s+دم|ترجیحم|خوشم\s+میاد|عاشق)",
     re.IGNORECASE,
 )
@@ -44,7 +44,7 @@ def is_group_safe_memory(memory: str) -> bool:
 
     # A simple self-identification such as "من مهبد‌ام" is a shareable
     # profile fact, but arbitrary personal statements are not.
-    if re.fullmatch(r"من\s+[\u0600-\u06FF]{2,24}(?:م|ام|هستم)", value):
+    if re.fullmatch(r"من\s+[\u0600-\u06FF]{2,24}(?:\s*(?:م|ام)|\s+هستم)", value):
         return True
     if re.fullmatch(r"(?:اسمم|نامم)\s+(?:[\u0600-\u06FF]{2,24})", value):
         return True
