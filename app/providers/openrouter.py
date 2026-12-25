@@ -53,131 +53,158 @@ class OpenRouterClient:
             "Content-Type": "application/json",
             "X-Title": "Nano AI",
         }
-        payload: dict[str, Any] = {
-            "models": (
-                [self.model]
-                if self.model == "openrouter/free"
-                else [self.model, "openrouter/free"]
-            ),
-            "messages": messages,
-            "max_tokens": self.max_output_tokens,
-            "temperature": 0.7,
-        }
+        fallback_models = list(dict.fromkeys([
+            self.model,
+            "nvidia/nemotron-3.5-super-vl:free",
+            "openrouter/free",
+        ]))
+
+        def safe_value(value: Any, limit: int = 120) -> str:
+            if not isinstance(value, (str, int, float, bool)):
+                return ""
+            return "".join(
+                char if char.isprintable() else " " for char in str(value)
+            )[:limit]
+
+        async def extract_content(data: Any) -> str:
+            try:
+                content = data["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError):
+                return ""
+            if isinstance(content, list):
+                content = "".join(
+                    part.get("text", "")
+                    for part in content
+                    if isinstance(part, dict)
+                )
+            return content.strip() if isinstance(content, str) else ""
+
+        last_error = "No model returned usable text"
         try:
             async with aiohttp.ClientSession(timeout=self.timeout) as session:
-                for attempt in range(3):
-                    async with session.post(
-                        f"{self.base_url}/chat/completions",
-                        headers=headers,
-                        json=payload,
-                    ) as response:
-                        if response.status >= 400:
-                            status = response.status
-                            error_data: dict[str, Any] = {}
-                            try:
-                                parsed = await response.json(content_type=None)
-                                if isinstance(parsed, dict):
-                                    candidate = parsed.get("error", {})
-                                    if isinstance(candidate, dict):
-                                        error_data = candidate
-                            except (ValueError, TypeError):
-                                pass
+                for model in fallback_models:
+                    payload: dict[str, Any] = {
+                        "models": [model],
+                        "messages": messages,
+                        "max_tokens": self.max_output_tokens,
+                        "temperature": 0.7,
+                    }
+                    model_succeeded = False
+                    for attempt in range(3):
+                        try:
+                            async with session.post(
+                                f"{self.base_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                            ) as response:
+                                if response.status >= 400:
+                                    status = response.status
+                                    error_data: dict[str, Any] = {}
+                                    try:
+                                        parsed = await response.json(content_type=None)
+                                        if isinstance(parsed, dict):
+                                            candidate = parsed.get("error", {})
+                                            if isinstance(candidate, dict):
+                                                error_data = candidate
+                                    except (ValueError, TypeError):
+                                        pass
 
-                            metadata = error_data.get("metadata")
-                            if not isinstance(metadata, dict):
-                                metadata = {}
+                                    metadata = error_data.get("metadata")
+                                    if not isinstance(metadata, dict):
+                                        metadata = {}
 
-                            def safe_value(value: Any, limit: int = 120) -> str:
-                                if not isinstance(value, (str, int, float, bool)):
-                                    return ""
-                                return "".join(char if char.isprintable() else " " for char in str(value))[:limit]
+                                    details: list[str] = []
+                                    code = safe_value(error_data.get("code"), 32)
+                                    if code:
+                                        details.append(f"code={code}")
+                                    for field in ("error_type", "provider_code", "limit_source"):
+                                        value = safe_value(metadata.get(field), 80)
+                                        if value:
+                                            details.append(f"{field}={value}")
 
-                            details: list[str] = []
-                            for field in ("code",):
-                                value = safe_value(error_data.get(field), 32)
-                                if value:
-                                    details.append(f"{field}={value}")
-                            for field in ("error_type", "provider_code", "limit_source"):
-                                value = safe_value(metadata.get(field), 80)
-                                if value:
-                                    details.append(f"{field}={value}")
+                                    if status == 429:
+                                        for name in (
+                                            "Retry-After",
+                                            "X-RateLimit-Remaining",
+                                            "X-RateLimit-Reset",
+                                            "X-Should-Retry",
+                                        ):
+                                            value = response.headers.get(name)
+                                            if value is not None:
+                                                details.append(f"{name}={safe_value(value, 80)}")
+                                        retry_after = response.headers.get("Retry-After")
+                                        try:
+                                            delay = float(retry_after) if retry_after else 0
+                                        except (TypeError, ValueError):
+                                            delay = 0
+                                        should_retry = response.headers.get(
+                                            "X-Should-Retry", ""
+                                        ).lower()
+                                        if (
+                                            attempt < 2
+                                            and should_retry != "false"
+                                            and 0 < delay <= 4
+                                        ):
+                                            await asyncio.sleep(delay)
+                                            continue
 
-                            header_names = (
-                                "Retry-After",
-                                "X-RateLimit-Limit",
-                                "X-RateLimit-Remaining",
-                                "X-RateLimit-Reset",
-                                "X-Should-Retry",
-                                "X-Ratelimit-Limit-Tokens",
-                                "X-Ratelimit-Remaining-Tokens",
-                                "X-Ratelimit-Reset-Tokens",
-                                "X-Ratelimit-Limit-Requests",
-                                "X-Ratelimit-Remaining-Requests",
-                                "X-Ratelimit-Reset-Requests",
-                            )
-                            response_headers = []
-                            for name in header_names:
-                                value = response.headers.get(name)
-                                if value is not None:
-                                    response_headers.append(f"{name}={safe_value(value, 80)}")
+                                    detail = "; ".join(details) or "No structured provider detail returned"
+                                    last_error = (
+                                        f"HTTP {status} for {model}; detail={detail}"
+                                    )
+                                    logger.warning(
+                                        "OpenRouter model failed; requested_model=%s; status=%s; detail=%s",
+                                        model[:120],
+                                        status,
+                                        detail[:500],
+                                    )
+                                    break
 
-                            if status == 429:
-                                message = safe_value(error_data.get("message"), 140)
-                                if message:
-                                    details.append(f"message={message}")
-                                if response_headers:
-                                    details.append("headers[" + ", ".join(response_headers) + "]")
-
-                                retry_after = response.headers.get("Retry-After")
-                                try:
-                                    delay = float(retry_after) if retry_after else 0
-                                except (TypeError, ValueError):
-                                    delay = 0
-                                should_retry = response.headers.get("X-Should-Retry", "").lower()
-                                if (
-                                    attempt < 2
-                                    and should_retry != "false"
-                                    and 0 < delay <= 4
-                                ):
-                                    await asyncio.sleep(delay)
-                                    continue
-
-                                detail = "; ".join(details) if details else "No structured provider detail returned"
-                                raise OpenRouterError(
-                                    f"OpenRouter HTTP 429; model={self.model}; detail={detail}"
+                                data = await response.json(content_type=None)
+                                served_model = (
+                                    data.get("model") if isinstance(data, dict) else None
                                 )
-
-                            detail = "; ".join(details) if details else "No structured error detail returned"
-                            raise OpenRouterError(
-                                f"OpenRouter request failed with HTTP {status}; detail={detail}"
-                            )
-                        data = await response.json(content_type=None)
-                        served_model = data.get("model") if isinstance(data, dict) else None
-                        if isinstance(served_model, str):
-                            safe_model = "".join(
-                                char if char.isprintable() else " "
-                                for char in served_model
-                            )[:120]
+                                safe_model = safe_value(served_model, 120)
+                                content = await extract_content(data)
+                                choices = data.get("choices", []) if isinstance(data, dict) else []
+                                finish_reason = ""
+                                if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                                    finish_reason = safe_value(choices[0].get("finish_reason"), 40)
+                                if content:
+                                    logger.info(
+                                        "OpenRouter request succeeded; requested_model=%s; served_model=%s; finish_reason=%s",
+                                        model[:120],
+                                        safe_model or "unknown",
+                                        finish_reason or "unknown",
+                                    )
+                                    return content
+                                last_error = (
+                                    f"Empty text response from {safe_model or model}; "
+                                    f"finish_reason={finish_reason or 'unknown'}"
+                                )
+                                logger.warning(
+                                    "OpenRouter returned no text; requested_model=%s; served_model=%s; finish_reason=%s; trying_next_fallback=true",
+                                    model[:120],
+                                    safe_model or "unknown",
+                                    finish_reason or "unknown",
+                                )
+                                model_succeeded = True
+                                break
+                        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                            last_error = f"Connection failure for {model}"
                             logger.warning(
-                                "OpenRouter request succeeded; requested_model=%s; served_model=%s",
-                                self.model[:120],
-                                safe_model,
+                                "OpenRouter connection failed; requested_model=%s; error_type=%s",
+                                model[:120],
+                                type(exc).__name__,
                             )
-                        break
-        except OpenRouterError:
-            raise
+                            break
+                    if model_succeeded:
+                        continue
+                    if last_error.startswith("Connection failure"):
+                        continue
+                    if last_error.startswith("HTTP "):
+                        continue
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             raise OpenRouterError("OpenRouter connection failed") from exc
 
-        try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as exc:
-            raise OpenRouterError("OpenRouter returned an unexpected response") from exc
-
-        if isinstance(content, list):
-            content = "".join(
-                part.get("text", "") for part in content if isinstance(part, dict)
-            )
-        if not isinstance(content, str) or not content.strip():
-            raise OpenRouterError("OpenRouter returned an empty response")
-        return content.strip()
+        raise OpenRouterError(f"All configured models failed; {last_error}")
