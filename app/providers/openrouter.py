@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 import aiohttp
@@ -56,16 +57,52 @@ class OpenRouterClient:
         }
         try:
             async with aiohttp.ClientSession(timeout=self.timeout) as session:
-                async with session.post(
-                    f"{self.base_url}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                ) as response:
-                    if response.status >= 400:
-                        raise OpenRouterError(
-                            f"OpenRouter request failed with HTTP {response.status}"
-                        )
-                    data = await response.json(content_type=None)
+                for attempt in range(3):
+                    async with session.post(
+                        f"{self.base_url}/chat/completions",
+                        headers=headers,
+                        json=payload,
+                    ) as response:
+                        if response.status == 429:
+                            raw_body = await response.text()
+                            detail = "No provider detail returned"
+                            try:
+                                error_data = await response.json(content_type=None)
+                                error = error_data.get("error", {})
+                                if isinstance(error, dict):
+                                    message = error.get("message")
+                                    code = error.get("code")
+                                    parts = []
+                                    if isinstance(code, (str, int)):
+                                        parts.append(f"code={code}")
+                                    if isinstance(message, str):
+                                        parts.append(message[:300])
+                                    if parts:
+                                        detail = "; ".join(parts)
+                            except (ValueError, TypeError):
+                                if raw_body:
+                                    detail = raw_body[:300]
+                            retry_after = response.headers.get("Retry-After")
+                            try:
+                                delay = float(retry_after) if retry_after else 0
+                            except ValueError:
+                                delay = 0
+                            if attempt < 2 and 0 < delay <= 4:
+                                await asyncio.sleep(delay)
+                                continue
+                            raise OpenRouterError(
+                                f"OpenRouter HTTP 429; model={self.model}; detail={detail}"
+                            )
+                        if response.status >= 400:
+                            raw_body = await response.text()
+                            raise OpenRouterError(
+                                f"OpenRouter request failed with HTTP {response.status}; "
+                                f"detail={raw_body[:300]}"
+                            )
+                        data = await response.json(content_type=None)
+                        break
+        except OpenRouterError:
+            raise
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             raise OpenRouterError("OpenRouter connection failed") from exc
 
