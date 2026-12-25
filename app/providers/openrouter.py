@@ -82,7 +82,7 @@ class OpenRouterClient:
                             def safe_value(value: Any, limit: int = 120) -> str:
                                 if not isinstance(value, (str, int, float, bool)):
                                     return ""
-                                return str(value).replace("\\r", " ").replace("\\n", " ")[:limit]
+                                return "".join(char if char.isprintable() else " " for char in str(value))[:limit]
 
                             details: list[str] = []
                             for field in ("code",):
