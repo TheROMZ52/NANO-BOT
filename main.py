@@ -314,9 +314,13 @@ async def register_rubika_webhook(setup_secret: str):
 
 @app.post("/api/rubika/webhook/{secret}")
 async def rubika_webhook(secret: str, request: Request):
+    # Warning level is intentional: Vercel runtime logging may omit INFO by default.
+    # Never log the secret or full request URL.
+    logger.warning("Rubika webhook route reached")
     settings = Settings.from_env()
     expected = settings.webhook_secret or ""
     if not expected or not hmac.compare_digest(secret, expected):
+        logger.warning("Rubika webhook rejected: secret mismatch or missing configuration")
         return JSONResponse(status_code=404, content={"status": "not_found"})
 
     try:
@@ -324,8 +328,8 @@ async def rubika_webhook(secret: str, request: Request):
         update = payload.get("update") if isinstance(payload, dict) else None
         update_type = update.get("type") if isinstance(update, dict) else None
         message = update.get("new_message") if isinstance(update, dict) else None
-        logger.info(
-            "Rubika webhook accepted; update_type=%s; has_chat_id=%s; has_message=%s",
+        logger.warning(
+            "Rubika webhook authenticated; update_type=%s; has_chat_id=%s; has_message=%s",
             update_type or "unknown",
             bool(isinstance(update, dict) and update.get("chat_id")),
             isinstance(message, dict),
