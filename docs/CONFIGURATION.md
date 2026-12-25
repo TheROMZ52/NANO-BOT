@@ -45,6 +45,7 @@ The application uses the official Rubika Bot API:
 
 - `POST /api/rubika/webhook/{secret}` receives `NewMessage` updates.
 - `GET /api/rubika/register/{setup_secret}` registers `ReceiveUpdate` and `ReceiveInlineMessage` endpoints through `updateBotEndpoints`.
+- The webhook origin comes from `BASE_URL`; if unset, the app falls back to Vercel's `VERCEL_URL` system variable.
 - The registration route is protected by a temporary one-time secret. Remove `RUBIKA_SETUP_SECRET` from Vercel after successful registration.
 - The permanent webhook secret is embedded in the URL path because the official webhook documentation does not specify a signed request header.
 - Only text messages from human users are processed. Other update types are acknowledged and ignored.
