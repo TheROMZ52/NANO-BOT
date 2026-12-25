@@ -120,7 +120,8 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if chat_type not in {"private", "group"}:
         return
 
-    user_id = str(chat.get("user_id") or sender_id)
+    # The message sender is the account owner; chat.user_id may identify the chat owner.
+    user_id = sender_id
     db = _database(settings)
     users = UserRepository(db)
     chats = ChatRepository(db)
@@ -130,8 +131,9 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     await users.touch("rubika", user_id)
     await chats.touch("rubika", chat_id, chat_type)
 
+    is_group = chat_type == "group"
     group_mode = False
-    if chat_type == "group":
+    if is_group:
         group_mode = await chats.smart_mode_enabled("rubika", chat_id)
         explicit = (
             text.startswith("/")
@@ -141,8 +143,19 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         if not group_mode and not explicit:
             return
 
-    lowered = text.lower()
-    if lowered in {"/reset", "/reset@nanoai_bot"}:
+    command, _, command_argument = text.partition(" ")
+    command = command.lower().split("@", 1)[0]
+
+    # Account-level memory controls must only run in a private conversation.
+    if is_group and command in {"/reset", "/remember", "/memory", "/forget"}:
+        await rubika.send_message(
+            chat_id,
+            "برای مدیریت حافظه شخصی، این دستور رو در گفت‌وگوی خصوصی با نانو بفرست.",
+            message_id,
+        )
+        return
+
+    if command == "/reset":
         await db.request(
             "DELETE",
             "nano_messages",
@@ -160,12 +173,9 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             prefer="return=minimal",
         )
         await rubika.send_message(
-            chat_id, "حافظه و تاریخچه گفت‌وگوی شما پاک شد.", message_id
+            chat_id, "حافظه شخصی و تاریخچه این گفت‌وگو پاک شد.", message_id
         )
         return
-
-    command, _, command_argument = text.partition(" ")
-    command = command.lower().split("@", 1)[0]
 
     if command == "/remember":
         memory_text = command_argument.strip()
@@ -214,9 +224,10 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     history = await messages.recent_messages(
         "rubika", chat_id, user_id, settings.max_history_messages
     )
-    memory_rows = await memories.get_user_memories("rubika", user_id)
+    # Private memories are never loaded into group prompts.
+    memory_rows = [] if is_group else await memories.get_user_memories("rubika", user_id)
     conversation: list[dict[str, str]] = [
-        {"role": "system", "content": _system_prompt(memory_rows or [], group_mode)}
+        {"role": "system", "content": _system_prompt(memory_rows or [], is_group)}
     ]
     for item in reversed(history or []):
         role = item.get("role")
@@ -224,7 +235,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         if role in {"user", "assistant"} and isinstance(content, str):
             conversation.append({"role": role, "content": content[:12000]})
 
-    if chat_type == "group" and group_mode:
+    if is_group:
         conversation[0]["content"] += (
             "\nپیام را با توجه به بافت گروه ارزیابی کن. از پاسخ به گفت‌وگوی "
             "خصوصی دیگران یا پیام‌های بی‌ربط خودداری کن."
@@ -238,7 +249,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         settings.max_output_tokens,
     )
     answer = await ai.complete(conversation)
-    if group_mode and answer.strip() == "NO_REPLY":
+    if is_group and answer.strip() == "NO_REPLY":
         return
 
     rubika_text = markdown_to_rubika_text(answer)
