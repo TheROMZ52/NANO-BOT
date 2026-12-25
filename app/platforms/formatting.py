@@ -76,6 +76,8 @@ def markdown_to_rubika_message(value: str) -> tuple[str, list[dict[str, Any]]]:
         elif kind in style_map:
             api_type, group_name = style_map[kind]
             visible = match.group(group_name) or ""
+            if kind == "pre":
+                visible = visible.strip("\\n")
             start = _utf16_length("".join(output))
             output.append(visible)
             if len(parts) < _MAX_METADATA_PARTS and visible:
