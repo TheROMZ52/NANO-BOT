@@ -4,27 +4,26 @@
 
 The project is designed around a platform-independent AI core, per-user memory, configurable personality, and a privacy-aware smart group response system.
 
-> Current status: Vercel deployment scaffold, FastAPI health endpoints, Supabase REST client/repositories, and an initial database migration are committed. The Rubika adapter and live database connection are not enabled yet.
+> Current status: FastAPI webhook receiver, official Rubika Bot API client, OpenRouter chat-completions client, Supabase persistence, private-chat history, and basic memory deletion commands are implemented. Production webhook registration is a separate one-time setup step.
 
-## Implemented foundation
+## Implemented
 
 - FastAPI application entrypoint for Vercel Python Functions.
-- Configuration loader for OpenRouter and Supabase.
 - Configuration-aware health and readiness endpoints.
 - Async Supabase PostgREST client using server-side credentials.
-- Initial repositories for message history and user memories.
-- Initial PostgreSQL schema migration with RLS enabled and public roles revoked.
+- Per-user and per-chat message history.
+- Idempotent handling for duplicate incoming message IDs.
+- OpenRouter Chat Completions integration.
+- Official Rubika Bot API client for chat lookup, message sending, and webhook registration.
+- Protected webhook URL using a long random path secret.
+- Private chat responses and opt-in group smart mode.
+- `/start`, `/reset`, and `/forget` commands.
+- RLS-enabled PostgreSQL schema with public roles revoked.
 - Python runtime pinned to 3.12.
 
-## Planned capabilities
+## Group privacy
 
-- Connect to OpenRouter using its OpenAI-compatible Chat Completions API.
-- Receive and send messages through a dedicated Rubika adapter.
-- Maintain separate conversation sessions for each user and chat.
-- Keep optional long-term user memories separate from raw chat history.
-- Use a configurable Persian-first personality prompt.
-- Decide whether a group message deserves a response instead of replying to every message.
-- Provide structured logs, error handling, retention controls, and deployment documentation.
+Group smart mode is off by default for each chat. Enable it only after an authorized group administrator has opted in and group members have been informed about AI processing. Rubika requires the "receive all group messages" setting in BotFather to be enabled before the bot can receive ordinary group messages. Without that setting, the bot only receives messages directed to it or command messages.
 
 ## Hosting architecture
 
@@ -42,17 +41,18 @@ Vercel Python Functions (FastAPI)
 Rubika Bot API (outbound reply)
 ```
 
-Vercel handles request-driven webhook/API execution. Supabase provides persistent PostgreSQL storage. OpenRouter provides the model API. No dedicated VPS is planned for the first release.
+Vercel handles request-driven webhook/API execution. Supabase provides persistent PostgreSQL storage. OpenRouter provides the model API. No dedicated VPS or polling worker is used.
 
 ## Technology
 
 | Area | Choice |
 |---|---|
 | Language | Python 3.12 |
-| Web application | FastAPI (ASGI) |
+| Web application | FastAPI |
 | Async HTTP | aiohttp |
-| Hosting | Vercel Hobby (subject to plan limits and eligibility) |
+| Hosting | Vercel Hobby |
 | LLM provider | OpenRouter |
+| Default model | `openrouter/free` |
 | Database | Supabase PostgreSQL |
 | Repository and CI | GitHub |
 | Tests | pytest |
@@ -61,18 +61,17 @@ Vercel handles request-driven webhook/API execution. Supabase provides persisten
 
 1. Create a virtual environment.
 2. Install dependencies with `pip install -r requirements.txt`.
-3. Run locally with `uvicorn app:app --reload`.
+3. Run with `uvicorn main:app --reload`.
 4. Check `/api/health` and `/api/health/ready`.
 
-The Rubika webhook currently returns HTTP 501 intentionally. Do not configure a production Rubika webhook until the official request format and authentication behavior have been verified and the adapter is implemented.
+## Deployment
 
-## Deployment outline
-
-1. Import this GitHub repository into Vercel.
+1. Import the GitHub repository into Vercel.
 2. Set required environment variables in Vercel Project Settings.
-3. Deploy the FastAPI application.
-4. Apply the reviewed SQL migration to a dedicated Nano AI Supabase project.
-5. Configure the Rubika webhook only after the adapter and verification logic are complete.
+3. Apply the reviewed SQL migration to the dedicated Nano AI Supabase project.
+4. Deploy the FastAPI application.
+5. Register Rubika `ReceiveUpdate` and `ReceiveInlineMessage` endpoints using the protected one-time setup route.
+6. Remove `RUBIKA_SETUP_SECRET` from Vercel after successful registration.
 
 Do not deploy real credentials in GitHub files. Never commit API keys, bot tokens, database passwords, webhook secrets, or private user data.
 
