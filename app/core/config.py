@@ -1,0 +1,43 @@
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_env: str
+    log_level: str
+    openrouter_api_key: str | None
+    openrouter_model: str | None
+    openrouter_base_url: str
+    openrouter_timeout: float
+    supabase_url: str | None
+    supabase_service_role_key: str | None
+    max_history_messages: int
+    max_output_tokens: int
+    memory_retention_days: int
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(
+            app_env=os.getenv("APP_ENV", "development"),
+            log_level=os.getenv("LOG_LEVEL", "INFO"),
+            openrouter_api_key=os.getenv("OPENROUTER_API_KEY"),
+            openrouter_model=os.getenv("OPENROUTER_MODEL"),
+            openrouter_base_url=os.getenv(
+                "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"
+            ).rstrip("/"),
+            openrouter_timeout=float(os.getenv("OPENROUTER_TIMEOUT", "45")),
+            supabase_url=os.getenv("SUPABASE_URL", "").rstrip("/") or None,
+            supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY"),
+            max_history_messages=int(os.getenv("MAX_HISTORY_MESSAGES", "12")),
+            max_output_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "800")),
+            memory_retention_days=int(os.getenv("MEMORY_RETENTION_DAYS", "30")),
+        )
+
+    @property
+    def supabase_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
+
+    @property
+    def openrouter_configured(self) -> bool:
+        return bool(self.openrouter_api_key and self.openrouter_model)
