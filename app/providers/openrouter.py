@@ -50,7 +50,11 @@ class OpenRouterClient:
             "X-Title": "Nano AI",
         }
         payload: dict[str, Any] = {
-            "model": self.model,
+            "models": (
+                [self.model]
+                if self.model == "openrouter/free"
+                else [self.model, "openrouter/free"]
+            ),
             "messages": messages,
             "max_tokens": self.max_output_tokens,
             "temperature": 0.7,
