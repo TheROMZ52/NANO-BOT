@@ -4,7 +4,7 @@ This is the target structure for the first maintainable implementation. Files ma
 
 ```text
 NANO-BOT/
-├── app.py
+├── main.py
 ├── app/
 │   ├── core/
 │   │   └── config.py
@@ -34,7 +34,7 @@ NANO-BOT/
 
 | Module | Responsibility |
 |---|---|
-| `app.py` | FastAPI entrypoint and health/readiness endpoints for Vercel |
+| `main.py` | FastAPI entrypoint (`main.py`) and health/readiness endpoints for Vercel |
 | `app/core/config.py` | Read environment configuration without exposing secrets |
 | `app/storage/supabase.py` | Async PostgREST client using server-only credentials |
 | `app/storage/repositories.py` | Message-history and long-term-memory repository methods |
