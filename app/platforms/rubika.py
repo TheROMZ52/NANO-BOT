@@ -10,7 +10,7 @@ def _split_message(text: str, limit: int) -> list[str]:
 
     chunks: list[str] = []
     while len(remaining) > limit:
-        boundary = remaining.rfind("\\n", 0, limit + 1)
+        boundary = remaining.rfind("\n", 0, limit + 1)
         if boundary < int(limit * 0.55):
             boundary = remaining.rfind(" ", 0, limit + 1)
         if boundary < int(limit * 0.55):
