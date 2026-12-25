@@ -1,35 +1,93 @@
 import re
+from typing import Any
+
+
+_TOKEN = re.compile(
+    r"(?P<pre>```(?:[^\n]*\n)?(?P<pre_text>.*?)```)"
+    r"|(?P<link>\[(?P<link_text>[^\]]+)\]\((?P<link_url>https?://[^)\s]+)(?:\s+[^)]*)?\))"
+    r"|(?P<bold>\*\*(?P<bold_text>.+?)\*\*)"
+    r"|(?P<italic>__(?P<italic_text>.+?)__|\*(?P<italic_star>[^*\n]+)\*)"
+    r"|(?P<mono>`(?P<mono_text>[^`\n]+)`)"
+    r"|(?P<underline>--(?P<underline_text>.+?)--)"
+    r"|(?P<strike>~~(?P<strike_text>.+?)~~)"
+    r"|(?P<spoiler>\|\|(?P<spoiler_text>.+?)\|\|)"
+    r"|(?P<quote>\^\^(?P<quote_text>.+?)\^\^)",
+    re.DOTALL,
+)
+
+_MAX_METADATA_PARTS = 30
+
+
+def _utf16_length(value: str) -> int:
+    return len(value.encode("utf-16-le")) // 2
+
+
+def markdown_to_rubika_message(value: str) -> tuple[str, list[dict[str, Any]]]:
+    """Convert supported Markdown into plain text plus Rubika Bot API metadata.
+
+    Rubika metadata offsets and lengths are measured in UTF-16 code units.
+    """
+    source = (value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    lines: list[str] = []
+    for line in source.split("\n"):
+        line = re.sub(r"^\s{0,3}#{1,6}\s+", "", line)
+        if re.fullmatch(r"\s*[-*_]{3,}\s*", line):
+            continue
+        line = re.sub(r"^(\s*)[-+*]\s+", r"\1• ", line)
+        if re.match(r"^\s*>\s?", line):
+            line = re.sub(r"^(\s*)>\s?", r"\1^^", line) + "^^"
+        lines.append(line)
+    source = "\n".join(lines)
+
+    output: list[str] = []
+    parts: list[dict[str, Any]] = []
+    cursor = 0
+
+    style_map = {
+        "pre": ("Pre", "pre_text"),
+        "bold": ("Bold", "bold_text"),
+        "italic": ("Italic", "italic_text"),
+        "mono": ("Mono", "mono_text"),
+        "underline": ("Underline", "underline_text"),
+        "strike": ("Strike", "strike_text"),
+        "spoiler": ("Spoiler", "spoiler_text"),
+        "quote": ("Quote", "quote_text"),
+    }
+
+    for match in _TOKEN.finditer(source):
+        literal = source[cursor:match.start()]
+        output.append(literal)
+        kind = match.lastgroup
+        if kind == "link":
+            visible = match.group("link_text")
+            start = _utf16_length("".join(output))
+            output.append(visible)
+            if len(parts) < _MAX_METADATA_PARTS and visible:
+                parts.append({
+                    "type": "Link",
+                    "from_index": start,
+                    "length": _utf16_length(visible),
+                    "link_url": match.group("link_url"),
+                })
+        elif kind in style_map:
+            api_type, group_name = style_map[kind]
+            visible = match.group(group_name) or ""
+            start = _utf16_length("".join(output))
+            output.append(visible)
+            if len(parts) < _MAX_METADATA_PARTS and visible:
+                parts.append({
+                    "type": api_type,
+                    "from_index": start,
+                    "length": _utf16_length(visible),
+                })
+        else:
+            output.append(match.group(0))
+        cursor = match.end()
+
+    output.append(source[cursor:])
+    return "".join(output), parts
 
 
 def markdown_to_rubika_text(value: str) -> str:
-    """Convert common Markdown into clean plain text for Rubika Bot API v3."""
-    text = value.replace("\r\n", "\n").replace("\r", "\n").strip()
-    tick = chr(96)
-    code_blocks: list[str] = []
-
-    def keep_code(match: re.Match[str]) -> str:
-        code = match.group(1).strip("\n")
-        code_blocks.append(code)
-        return f"\n[NANOCODE{len(code_blocks) - 1}]\n"
-
-    fence = re.escape(tick) * 3
-    text = re.sub(fence + r"[^\n]*\n?(.*?)" + fence, keep_code, text, flags=re.DOTALL)
-    text = re.sub(r"\$\$(.*?)\$\$", r"\1", text, flags=re.DOTALL)
-    text = re.sub(r"\$(.*?)\$", r"\1", text)
-    text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^\s{0,3}>\s?", "│ ", text, flags=re.MULTILINE)
-    text = re.sub(r"^\s*[-*_]{3,}\s*$", "", text, flags=re.MULTILINE)
-    text = re.sub(r"!?\[([^\]]+)\]\((https?://[^\s)]+)(?:\s+[^)]*)?\)", r"\1 (\2)", text)
-    text = re.sub(r"\*\*(.*?)\*\*|__(.*?)__", lambda m: m.group(1) or m.group(2), text, flags=re.DOTALL)
-    text = re.sub(r"(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)", r"\1", text, flags=re.DOTALL)
-    text = re.sub(r"(?<!_)\_(?!\s)(.+?)(?<!\s)\_(?!_)", r"\1", text, flags=re.DOTALL)
-    text = re.sub(re.escape(tick) + r"([^" + re.escape(tick) + r"]+)" + re.escape(tick), r"\1", text)
-    text = re.sub(r"^\s*[-+]\s+", "• ", text, flags=re.MULTILINE)
-    text = re.sub(r"^\s*\d+[.)]\s+", lambda m: m.group(0).lstrip(), text, flags=re.MULTILINE)
-    text = re.sub(r"\\([\\*_{}\[\]()#+.!|>-])", r"\1", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-
-    for index, code in enumerate(code_blocks):
-        text = text.replace(f"[NANOCODE{index}]", code)
-
-    return text.strip()
+    """Compatibility helper returning only the plain-text component."""
+    return markdown_to_rubika_message(value)[0]
