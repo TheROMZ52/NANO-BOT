@@ -77,6 +77,18 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if chat_type not in {"private", "group"}:
         return
 
+    # Keep onboarding independent from database availability.
+    lowered = text.lower()
+    if lowered in {"/start", "/start@nanoai_bot"}:
+        await rubika.send_message(
+            chat_id,
+            "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
+            "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
+            "و برای پاک‌کردن حافظه از /forget استفاده کن.",
+            message_id,
+        )
+        return
+
     user_id = str(chat.get("user_id") or sender_id)
     db = _database(settings)
     users = UserRepository(db)
@@ -149,16 +161,6 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             prefer="return=minimal",
         )
         await rubika.send_message(chat_id, "حافظه بلندمدت شما پاک شد.", message_id)
-        return
-
-    if lowered in {"/start", "/start@nanoai_bot"}:
-        await rubika.send_message(
-            chat_id,
-            "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
-            "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
-            "و برای پاک‌کردن حافظه از /forget استفاده کن.",
-            message_id,
-        )
         return
 
     inserted = await messages.save_message_if_new(
@@ -318,7 +320,15 @@ async def rubika_webhook(secret: str, request: Request):
     try:
         payload = await request.json()
         update = payload.get("update") if isinstance(payload, dict) else None
-        if isinstance(update, dict) and update.get("type") == "NewMessage":
+        update_type = update.get("type") if isinstance(update, dict) else None
+        message = update.get("new_message") if isinstance(update, dict) else None
+        logger.info(
+            "Rubika webhook accepted; update_type=%s; has_chat_id=%s; has_message=%s",
+            update_type or "unknown",
+            bool(isinstance(update, dict) and update.get("chat_id")),
+            isinstance(message, dict),
+        )
+        if isinstance(update, dict) and update_type == "NewMessage":
             await _handle_new_message(update, settings)
     except (RubikaAPIError, OpenRouterError, SupabaseError):
         logger.exception("Webhook processing failed")
