@@ -85,7 +85,7 @@ Never commit real API keys, bot tokens, database passwords, webhook secrets, or 
 ## Project identity
 
 - Name: Nano AI
-- Creator attribution: Mohammad Latifipour
+- Maintainer / public alias: TheROMZ52
 - Default language: Persian
 
-Nano AI is the identity of this application. The underlying model and provider should be represented accurately if users ask about them.
+Use **TheROMZ52** as the public creator/maintainer attribution. Do not publish or infer the maintainer's legal name or other private identity details. Nano AI is the identity of this application. The underlying model and provider should be represented accurately if users ask about them.
