@@ -236,7 +236,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             prefer="return=minimal",
         )
         await rubika.send_message(
-            chat_id, "حافظه شخصی و تاریخچه این گفت‌وگو پاک شد.", message_id
+            chat_id, "حافظه حساب و تاریخچه این گفت‌وگو پاک شد.", message_id
         )
         return
 
