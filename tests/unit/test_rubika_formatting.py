@@ -80,3 +80,10 @@ def test_natural_remember_phrase_creates_shareable_profile_memory():
 def test_persian_cpp_preference_is_shareable_but_sensitive_data_is_not():
     assert is_group_safe_memory("من سی‌پلاس‌پلاس دوست دارم")
     assert not is_group_safe_memory("رمز حسابم 12345 است")
+
+
+def test_underscores_inside_identifiers_are_not_treated_as_italics():
+    text, metadata = markdown_to_rubika_message("snake_case and _italic_")
+
+    assert text == "snake_case and italic"
+    assert [part["type"] for part in metadata] == ["Italic"]
