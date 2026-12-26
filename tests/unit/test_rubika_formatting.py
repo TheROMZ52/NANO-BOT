@@ -36,6 +36,24 @@ def test_fenced_code_content_is_preserved_as_preformatted_text():
     assert pre["length"] == len("print('hello')")
 
 
+def test_markdown_extended_styles_and_heading():
+    source = "## Section\n_single underscore_ **bold** --underlined-- ~~removed~~ ||hidden||"
+    text, metadata = markdown_to_rubika_message(source)
+
+    assert text == "Section\nsingle underscore bold underlined removed hidden"
+    assert {part["type"] for part in metadata} >= {
+        "Bold", "Italic", "Underline", "Strike", "Spoiler"
+    }
+
+
+def test_task_lists_and_blockquotes_are_normalized():
+    text, metadata = markdown_to_rubika_message("- [ ] todo\n- [x] done\n> quoted")
+
+    assert text == "☐ todo\n☑ done\nquoted"
+    quote = next(part for part in metadata if part["type"] == "Quote")
+    assert quote["length"] == len("quoted")
+
+
 def test_long_messages_are_split_without_losing_content():
     source = ("alpha beta\n" * 500).strip()
     chunks = _split_message(source, 100)
