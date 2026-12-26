@@ -108,14 +108,15 @@ class RubikaClient:
             or parsed.port not in (None, 443)
         ):
             raise RubikaAPIError("Rubika returned an unsafe file URL")
+        host = parsed.hostname.lower().rstrip(".")
+        if host != "rubika.ir" and not host.endswith(".rubika.ir"):
+            raise RubikaAPIError("Rubika returned an untrusted file host")
         try:
-            address = ip_address(parsed.hostname)
-            if not address.is_global:
-                raise RubikaAPIError("Rubika returned a non-public file host")
+            address = ip_address(host)
         except ValueError:
-            host = parsed.hostname.lower().rstrip(".")
-            if host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
-                raise RubikaAPIError("Rubika returned a local file host")
+            address = None
+        if address is not None and not address.is_global:
+            raise RubikaAPIError("Rubika returned a non-public file host")
 
         try:
             async with aiohttp.ClientSession(timeout=self.timeout) as session:
