@@ -1,8 +1,10 @@
 import ast
+import asyncio
 import re
 from typing import Any
 
 import aiohttp
+from ddgs import DDGS
 
 
 class ToolError(RuntimeError):
@@ -23,45 +25,30 @@ _RESTRICTED_SEARCH_TERMS = (
 )
 
 
-async def web_search(query: str, api_key: str, max_results: int = 5) -> str:
+async def web_search(query: str, max_results: int = 5) -> str:
     query = query.strip()
     if not query or len(query) > 400:
         raise ToolError("عبارت جست‌وجو خالی یا بیش از حد طولانیه.")
     normalized_query = query.casefold()
     if any(term in normalized_query for term in _RESTRICTED_SEARCH_TERMS):
         raise ToolError("نمی‌تونم برای پیدا کردن یا دسترسی به محتوای مربوط به کالاها و فعالیت‌های محدودشده جست‌وجو کنم.")
-    if not api_key:
-        raise ToolError("جست‌وجوی وب هنوز پیکربندی نشده؛ کلید Tavily باید در تنظیمات سرور ثبت بشه.")
-    timeout = aiohttp.ClientTimeout(total=18)
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload = {
-        "query": query,
-        "search_depth": "basic",
-        "topic": "general",
-        "max_results": max(1, min(max_results, 5)),
-        "include_answer": False,
-        "include_raw_content": False,
-        "include_images": False,
-        "safe_search": True,
-    }
-    try:
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(
-                "https://api.tavily.com/search", headers=headers, json=payload
-            ) as response:
-                if response.status == 401:
-                    raise ToolError("کلید جست‌وجوی وب معتبر نیست.")
-                if response.status == 429:
-                    raise ToolError("سهمیه جست‌وجوی وب فعلاً تموم شده؛ بعداً دوباره امتحان کن.")
-                if response.status >= 400:
-                    raise ToolError(f"سرویس جست‌وجو خطای HTTP {response.status} برگردوند.")
-                data = await response.json(content_type=None)
-    except ToolError:
-        raise
-    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-        raise ToolError("ارتباط با سرویس جست‌وجوی وب برقرار نشد.") from exc
 
-    results = data.get("results", []) if isinstance(data, dict) else []
+    def _run_search() -> list[dict[str, Any]]:
+        return DDGS(timeout=8).text(
+            query=query,
+            region="wt-wt",
+            safesearch="on",
+            max_results=max(1, min(max_results, 5)),
+            backend="auto",
+        )
+
+    try:
+        results = await asyncio.wait_for(asyncio.to_thread(_run_search), timeout=18)
+    except asyncio.TimeoutError as exc:
+        raise ToolError("جست‌وجوی وب بیش از حد طول کشید؛ دوباره امتحان کن.") from exc
+    except Exception as exc:
+        raise ToolError("موتورهای جست‌وجو فعلاً پاسخ‌گو نیستن یا درخواست محدود شده؛ کمی بعد دوباره امتحان کن.") from exc
+
     if not results:
         return "برای این عبارت نتیجه‌ای پیدا نشد."
     lines = [f"🔎 نتایج جست‌وجو برای: {query}", ""]
@@ -69,8 +56,8 @@ async def web_search(query: str, api_key: str, max_results: int = 5) -> str:
         if not isinstance(item, dict):
             continue
         title = str(item.get("title") or "بدون عنوان")[:180]
-        url = str(item.get("url") or "")[:500]
-        content = str(item.get("content") or "")[:650]
+        url = str(item.get("href") or item.get("url") or "")[:500]
+        content = str(item.get("body") or item.get("snippet") or "")[:650]
         lines.append(f"{index}. {title}\n{content}\n{url}")
     lines.append("\nاین نتایج خلاصه‌شده‌اند؛ برای نتیجه‌گیری مهم، منبع اصلی رو بررسی کن.")
     return "\n\n".join(lines)[:3500]
@@ -140,7 +127,7 @@ async def weather_now(city: str) -> str:
 
 
 _SECRET_PATTERNS = [
-    re.compile(r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"][^'\"]{8,}['\"]"),
+    re.compile(r"(?i)(api[_-]?key|secret|token|password)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]"),
 ]
 
 

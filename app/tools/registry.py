@@ -108,7 +108,7 @@ async def execute_tool(name: str, arguments: dict[str, Any], settings: Settings)
 
     try:
         if name == "web_search":
-            return await web_search(arguments["query"], settings.tavily_api_key or "")
+            return await web_search(arguments["query"])
         if name == "get_weather":
             return await weather_now(arguments["city"])
         if name == "analyze_python":

@@ -7,6 +7,7 @@ All deployment-specific values are supplied through environment variables. Never
 - Vercel runs the FastAPI application as request-driven Python Functions.
 - Supabase provides PostgreSQL persistence through its REST/Data API.
 - OpenRouter provides model inference.
+- DDGS performs keyless metasearch against supported public search backends; it does not require a Tavily or Google API key.
 - Rubika delivers updates to the configured webhook and accepts outbound Bot API requests.
 - No long-running polling process or dedicated VPS is required.
 
@@ -35,6 +36,8 @@ All deployment-specific values are supplied through environment variables. Never
 | `MEMORY_RETENTION_DAYS` | `30` | Parsed configuration value; automatic retention enforcement is not implemented yet |
 | `NANO_OWNER_RUBIKA_ID` | unset | Optional Rubika account ID used to identify the configured project owner in the system prompt |
 | `BASE_URL` | derived from `VERCEL_URL` when available | Public deployment origin used to construct webhook URLs |
+
+No search API key is required. DDGS can choose among its available backends automatically. Public search services may impose rate limits or temporarily block requests, so search availability is best-effort rather than guaranteed.
 
 ## OpenRouter model selection and fallback
 

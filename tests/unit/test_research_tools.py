@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from app.tools.research import ToolError, analyze_python
@@ -37,5 +39,39 @@ def test_web_search_blocks_restricted_searches_before_network():
     from app.tools.research import web_search
 
     with pytest.raises(ToolError):
-        import asyncio
-        asyncio.run(web_search("buy a gun", "test-key"))
+        asyncio.run(web_search("buy a gun"))
+
+
+def test_web_search_formats_ddgs_results(monkeypatch):
+    from app import tools
+    from app.tools import research
+
+    class FakeDDGS:
+        def __init__(self, timeout):
+            assert timeout == 8
+
+        def text(self, **kwargs):
+            assert kwargs["backend"] == "auto"
+            assert kwargs["safesearch"] == "on"
+            return [{"title": "Example", "href": "https://example.com", "body": "A result"}]
+
+    monkeypatch.setattr(research, "DDGS", FakeDDGS)
+    result = asyncio.run(research.web_search("test query"))
+    assert "Example" in result
+    assert "https://example.com" in result
+    assert "A result" in result
+
+
+def test_web_search_reports_backend_failure(monkeypatch):
+    from app.tools import research
+
+    class BrokenDDGS:
+        def __init__(self, timeout):
+            pass
+
+        def text(self, **kwargs):
+            raise RuntimeError("backend unavailable")
+
+    monkeypatch.setattr(research, "DDGS", BrokenDDGS)
+    with pytest.raises(ToolError, match="موتورهای جست‌وجو"):
+        asyncio.run(research.web_search("ordinary query"))

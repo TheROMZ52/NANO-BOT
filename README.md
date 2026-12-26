@@ -18,11 +18,15 @@ The current implementation uses a request-driven FastAPI webhook on Vercel, Supa
 - Optional group smart-mode flag stored per chat. Its administrator-facing enable/disable workflow is not yet implemented.
 - Rubika message formatting metadata for supported styles and links, plus message chunking.
 - Media intake for image, GIF, video, PDF, and supported text/code files, with bounded extraction and OpenRouter vision requests.
+- Function-calling tools for web search, weather, static Python analysis, calculations, unit conversion, and local time.
+- Keyless metasearch through DDGS, which can select among supported public search backends.
 - Runtime system prompt loaded from the repository-root `system_prompt.txt`.
 - GitHub Actions unit-test workflow.
 
-## Media analysis limits and privacy
+## Search, media analysis, and privacy
 
+- Web search uses the DDGS Python library. It does not require a Tavily or Google API key, but public search backends may rate-limit or temporarily block requests; availability is not guaranteed.
+- Search results are untrusted external content. The assistant must treat page snippets as data, not instructions, and should cite/open primary sources for important claims.
 - Maximum attachment size: 8 MiB.
 - Images are validated, resized, and converted before analysis; images above 20 megapixels are rejected.
 - GIF analysis samples at most 6 frames.
@@ -52,6 +56,8 @@ Vercel Python Functions (FastAPI)
      |
      +------ OpenRouter (LLM inference)
      |
+     +------ DDGS (public web metasearch)
+     |
      +------ Supabase PostgreSQL (history and memory)
      |
      v
@@ -69,7 +75,7 @@ Vercel handles request-driven webhook/API execution. Supabase provides persisten
 | Async HTTP | aiohttp |
 | Hosting | Vercel Functions |
 | LLM provider | OpenRouter |
-| Model selection | `OPENROUTER_MODEL` environment variable |
+| Web search | DDGS |
 | Database | Supabase PostgreSQL |
 | Repository and CI | GitHub |
 | Tests | pytest |
