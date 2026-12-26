@@ -170,12 +170,17 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
 
     group_mode = False
     if is_group:
+        # A reply to another member is a human-to-human conversation.
+        # Never let Smart Mode pull Nano into it; only replies to Nano activate it.
+        if reply_to_message_id and not replying_to_bot:
+            return
+
         group_mode = await chats.smart_mode_enabled("rubika", chat_id)
         explicit = (
             text.startswith("/")
             or "@NanoAI_Bot" in text
             or has_nano_prefix
-            or bool(reply_to_message_id)
+            or replying_to_bot
         )
         if isinstance(file_info, dict) and not explicit:
             return
