@@ -22,6 +22,7 @@ from app.storage.repositories import (
 from app.storage.supabase import SupabaseREST, SupabaseError
 from app.tools.basic import calculate, convert_units, local_time
 from app.tools.research import ToolError, analyze_python, weather_now, web_search
+from app.tools.registry import TOOL_DEFINITIONS, execute_tool
 
 logger = logging.getLogger("nano-ai")
 
@@ -574,7 +575,11 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         if media_parts:
             answer = await ai.complete(conversation, media_parts=media_parts)
         else:
-            answer = await ai.complete(conversation)
+            answer = await ai.complete_with_tools(
+                conversation,
+                TOOL_DEFINITIONS,
+                lambda name, arguments: execute_tool(name, arguments, settings),
+            )
     except OpenRouterError:
         logger.exception(
             "OpenRouter completion failed; media_attached=%s; chat_type=%s",
