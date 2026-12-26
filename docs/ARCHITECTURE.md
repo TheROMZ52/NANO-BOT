@@ -2,16 +2,16 @@
 
 ## 1. Goals
 
-Nano AI is a Rubika-based conversational assistant with a reusable AI core. The first release targets Rubika, while keeping platform-specific code isolated so other adapters can be added later.
+Nano AI is a Rubika-based conversational assistant with a reusable provider/storage boundary. The current release targets Rubika only.
 
 Primary requirements:
 
-1. Receive private and group messages from Rubika.
+1. Receive supported private and group messages from Rubika.
 2. Generate responses through OpenRouter.
-3. Keep conversation context isolated by user and chat.
-4. Maintain optional long-term memories for each user.
-5. Apply a configurable personality prompt.
-6. Use a smart group filter to avoid unnecessary replies.
+3. Keep conversation history scoped by platform, chat, and sender.
+4. Maintain account-level memories with explicit visibility.
+5. Apply a Persian-first system prompt.
+6. Filter ordinary group messages and support explicit reply activation.
 7. Deploy without a dedicated VPS using Vercel Functions and Supabase.
 
 ## 2. Hosting topology
@@ -20,7 +20,7 @@ Primary requirements:
                     RUBIKA
                        |
                        v
-              Rubika Webhook (HTTPS)
+              Rubika HTTPS Webhook
                        |
                        v
               Vercel Python Runtime
@@ -39,163 +39,101 @@ Primary requirements:
                  outbound reply
 ```
 
-Vercel Functions are request-driven. They are not a permanently running polling process. The application must acknowledge webhook deliveries promptly, be safe under retries, and avoid relying on in-memory state between invocations. Durable work must be stored in PostgreSQL or an explicitly configured queue.
+Vercel Functions are request-driven, not a permanently running polling process. Webhook deliveries may be retried. The application must keep work bounded by the function duration and must not rely on process memory for durable state.
 
-## 3. Application components
+## 3. Current application components
 
-- **FastAPI entrypoint:** exposes health and Rubika webhook routes.
-- **Rubika adapter:** verifies and normalizes platform events, and sends replies.
-- **Message processor:** coordinates filtering, context, model calls, and persistence.
-- **Smart response filter:** decides whether a group message merits a reply.
-- **Memory manager:** manages user memory and conversation history.
-- **Context builder:** assembles permitted history and personality context.
-- **OpenRouter client:** calls the configured model.
-- **Supabase repository:** persists data in PostgreSQL.
+- **FastAPI entrypoint (`main.py`):** routes, update orchestration, command handling, prompt construction, and persistence coordination.
+- **Rubika adapter (`app/platforms/rubika.py`):** API calls, chat lookup, message sending, endpoint registration, chunk splitting, and metadata rebasing.
+- **Formatting adapter (`app/platforms/formatting.py`):** supported Markdown conversion into plain text and Rubika metadata.
+- **OpenRouter provider (`app/providers/openrouter.py`):** Chat Completions requests, model fallback, retry handling, and response normalization.
+- **Storage client (`app/storage/supabase.py`):** async PostgREST requests.
+- **Repositories (`app/storage/repositories.py`):** users, chats, messages, and memories.
+- **Memory policy (`app/storage/memory_policy.py`):** explicit remember-request extraction and shared-profile classification.
 
-Keep platform and provider integrations behind interfaces so they can be replaced independently.
+A separate context builder, response-filter service, and memory lifecycle service are not yet extracted.
 
-## 4. Rubika adapter
+## 4. Rubika adapter and message flow
 
-Responsibilities:
+The adapter uses the Rubika Bot API client and normalizes the incoming update fields consumed by `main.py`: chat ID, sender ID/type, message ID, text, and optional reply-to message ID.
 
-- Receive updates using a currently supported Rubika webhook mechanism.
-- Validate webhook authenticity using the official mechanism, if provided.
-- Normalize platform-specific events into an internal message format.
-- Extract chat ID, sender ID, message ID, timestamp, text, reply metadata, and group/private context when available.
-- Send text responses and handle platform errors and rate limits.
-- Keep Rubika-specific request and response schemas out of the AI core.
+The application:
 
-The adapter must be implemented against current official Rubika documentation. Do not assume Telegram-compatible methods or payloads.
+1. Rejects malformed, non-user, or empty incoming messages.
+2. Handles onboarding and private memory commands.
+3. Resolves chat type and sender identity.
+4. Checks group smart-mode state and explicit activation paths.
+5. Persists ordinary incoming messages with a uniqueness constraint.
+6. Loads scoped history and permitted memory.
+7. Calls OpenRouter and sends the response through Rubika.
+8. Stores the assistant message ID when the send response provides one.
 
-### Normalized message model
+The ordinary-message idempotency insert occurs before model processing. Command handlers run earlier, so command side effects are not yet protected by the same duplicate-event guard.
 
-A normalized event should contain fields equivalent to:
+Only fields actually supplied by the platform should be used. Do not assume Telegram-compatible methods or payloads.
 
-- `platform`
-- `chat_id`
-- `user_id`
-- `message_id`
-- `text`
-- `timestamp`
-- `chat_type`
-- `reply_to_message_id` (optional)
-- `is_bot_mentioned` (optional, if supported)
+## 5. Group response behavior
 
-Only fields actually supplied by the platform should be populated.
+The `nano_chats.smart_mode_enabled` field defaults to false. When it is false, ordinary group messages are ignored. Explicit commands, the Nano prefix, and a reply to a stored Nano AI message can still activate processing.
 
-## 5. Smart response filter
+The application uses a model response of `NO_REPLY` to suppress an unnecessary group answer. This is a post-model decision, not a cheap pre-filter: the main LLM may already have been called.
 
-The filter decides whether a group message should be passed to the LLM.
+A complete administrator-authorized smart-mode toggle and group consent workflow is not currently implemented. Do not enable group-wide message delivery without administrator approval and member notice.
 
-Suggested decision sequence:
-
-1. Ignore messages authored by the bot itself.
-2. Ignore duplicate event IDs.
-3. Check whether smart replies are enabled for the group.
-4. Always consider direct messages and explicit bot mentions.
-5. Detect replies to a previous Nano AI message when reply metadata is available.
-6. For ordinary group messages, use lightweight relevance rules and recent permitted group context.
-7. If confidence is low, stay silent.
-8. Apply cooldowns and per-group rate limits.
-
-The first implementation should use deterministic rules plus a lightweight relevance classifier. Calling the main LLM for every group message is not the default because it increases cost and can make the bot noisy.
-
-The filter must not attempt to secretly collect messages. Group administrators should explicitly enable the feature, and group members should be informed that messages may be processed by an external AI provider.
-
-## 6. Memory architecture
-
-Memory has two distinct layers.
+## 6. History and memory
 
 ### Conversation history
 
-Stores recent messages needed to maintain continuity. Session key:
+The intended session key is:
 
 `platform + chat_id + user_id`
 
-This prevents conversations from different users or chats from being mixed.
+This keeps each sender's history separate inside a group and keeps different chats isolated. The message table also has a uniqueness constraint on `platform + chat_id + message_id`.
 
-### Long-term user memory
+### Long-term account memory
 
-Stores concise, useful facts explicitly shared by a user or safely extracted from their interactions. It is separate from raw message history.
+Memories are keyed by platform and sender account ID, independent of chat. The current implementation supports:
 
-Memory requirements:
+- `private`: available to the user's private prompt only.
+- `shared`: eligible for that sender's group prompt, subject to the application's classification policy.
 
-- Each user can inspect, reset, or request deletion of their stored memory.
-- Do not infer sensitive personal attributes.
-- Do not store secrets, passwords, API keys, or authentication tokens.
-- Apply retention limits to raw message history.
-- Keep group conversation context separate from private conversation context.
-- Use database constraints and access checks to prevent cross-user data leakage.
+Group prompt construction queries only shared memories for the current sender. It does not load that sender's private memory or private-chat history into the group prompt.
 
-### Storage roles
+The classifier is rule-based and intentionally narrow; it is not a general-purpose privacy classifier. Sensitive or unclassified facts should remain private. User commands `/memory`, `/forget`, and `/reset` provide memory controls, with `/reset` also clearing the current chat's history.
 
-- **Supabase PostgreSQL:** authoritative storage for users, chats, messages, memories, and settings.
-- **Vercel runtime memory:** temporary request-local data only; never the source of truth.
-- **Redis:** not required for the initial release. Add a managed cache only if measured load requires it.
+## 7. Personality and context
 
-Use a server-side Supabase credential only in Vercel environment variables. Never expose a service-role key to client-side code or commit it to Git.
+The active runtime system prompt is assembled in `main.py`. The repository also contains `system_prompt.txt`, but the current application does not load that file. Consolidating the prompt into a maintained prompt loader remains planned.
 
-## 7. Personality and context builder
-
-The system prompt lives in `system_prompt.txt` and is loaded by the personality service.
-
-The context builder assembles:
-
-1. System prompt.
-2. Relevant long-term memory, if any.
-3. Recent conversation history.
-4. Current message.
-5. Relevant group context, only when needed and permitted.
-
-Apply a configurable context window and token budget. Never send unrelated users' private conversations as context.
+The current context includes the system prompt, permitted account memory, and recent history for the same sender and chat. Group requests receive additional group-specific instructions.
 
 ## 8. OpenRouter engine
 
-Use the OpenRouter Chat Completions endpoint:
+The client calls:
 
 `https://openrouter.ai/api/v1/chat/completions`
 
-The model ID is configuration, not a hard-coded constant.
+The primary model is configured by `OPENROUTER_MODEL`. Ordered fallback candidates are listed in [Configuration](CONFIGURATION.md). The client applies request timeouts, bounded retries for eligible 429 responses, response validation, and sanitized operational logging.
 
-The engine is responsible for:
+Provider availability, free-tier quotas, and routing can change independently of the application.
 
-- Authorization using a server-side API key.
-- Sending system, history, and current user messages.
-- Applying request timeouts.
-- Handling HTTP errors, provider errors, rate limits, and malformed responses.
-- Returning a normalized assistant response.
-- Recording usage metadata when available.
-- Enforcing application-level limits before sending requests.
+## 9. Reliability and operational limits
 
-Do not expose provider keys to Rubika users or commit them to the repository.
+- Ordinary message events are deduplicated using the database uniqueness constraint.
+- Command handlers currently run before that deduplication guard.
+- HTTP calls have configured timeouts.
+- OpenRouter fallback and retry loops are bounded.
+- The application does not use a durable background queue.
+- `MEMORY_RETENTION_DAYS` is parsed but automatic retention cleanup is not implemented.
+- Integration and load-test coverage remains incomplete.
 
-## 9. Serverless reliability
+For work that exceeds the Vercel function execution window, introduce a durable queue rather than an in-process background worker.
 
-- Treat every webhook delivery as potentially duplicated.
-- Persist an event/idempotency key before processing.
-- Keep request-scoped state local to the request.
-- Do not rely on background tasks that continue after a function response.
-- Use bounded timeouts and retries; retry only operations safe to repeat.
-- Keep processing within the configured Vercel function duration.
-- For longer jobs, introduce a durable queue rather than an in-process worker.
-- Redact credentials and message contents from logs by default.
-- Expose a health endpoint that does not leak secrets or internal connection details.
+## 10. Security principles
 
-## 10. Deployment
-
-Initial hosting target:
-
-- Vercel Hobby for the FastAPI Python application, subject to current plan eligibility, usage limits, and function-duration limits.
-- Supabase Free for PostgreSQL, subject to database size, inactivity, and service limits.
-- OpenRouter for model access; model pricing and free-tier availability are separate from hosting costs.
-
-There is no dedicated VPS and no always-on polling worker in this design. Configure the Rubika webhook only after its official delivery and verification requirements have been confirmed.
-
-## 11. Design principles
-
-- Platform adapter is separate from AI logic.
-- Provider integration is replaceable.
-- Configuration is externalized.
-- Privacy and data isolation are enforced by design.
-- All group participation behavior is transparent and administrator-controlled.
-- Tests verify behavior before deployment.
+- Keep Supabase service-role and provider credentials in server-side environment variables.
+- Do not log message contents, tokens, or authorization headers.
+- Keep private history and private memory out of group prompts.
+- Treat display names as unverified metadata, not proof of identity.
+- Require transparent administrator approval and member notice for group-wide processing.
+- Test access boundaries and deletion behavior before release.
