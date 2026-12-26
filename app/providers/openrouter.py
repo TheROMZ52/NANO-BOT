@@ -47,7 +47,9 @@ class OpenRouterClient:
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             raise OpenRouterError("OpenRouter verification request failed") from exc
 
-    async def complete(\n        self, messages: list[dict[str, Any]], media_parts: list[dict[str, Any]] | None = None\n    ) -> str:
+    async def complete(
+        self, messages: list[dict[str, Any]], media_parts: list[dict[str, Any]] | None = None
+    ) -> str:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
