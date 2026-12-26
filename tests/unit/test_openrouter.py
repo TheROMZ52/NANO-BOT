@@ -129,6 +129,7 @@ def test_openrouter_raises_when_all_models_fail(monkeypatch):
         FakeResponse(503, {"error": {}}),
         FakeResponse(503, {"error": {}}),
         FakeResponse(503, {"error": {}}),
+        FakeResponse(503, {"error": {}}),
     ]
 
     monkeypatch.setattr(
