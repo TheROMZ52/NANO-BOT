@@ -35,8 +35,8 @@ create or replace function public.nano_claim_inbox_event(
     p_payload jsonb
 ) returns boolean
 language plpgsql
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $$
 declare
     claimed_id bigint;
@@ -75,8 +75,8 @@ create or replace function public.nano_complete_inbox_event(
     p_message_id text
 ) returns void
 language sql
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $$
     update public.nano_inbox
     set status = 'completed',
@@ -97,8 +97,8 @@ create or replace function public.nano_fail_inbox_event(
     p_error_code text
 ) returns void
 language plpgsql
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $$
 begin
     update public.nano_inbox
