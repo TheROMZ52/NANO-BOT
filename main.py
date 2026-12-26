@@ -20,6 +20,7 @@ from app.storage.repositories import (
     UserRepository,
 )
 from app.storage.supabase import SupabaseREST, SupabaseError
+from app.tools.basic import calculate, convert_units, local_time
 
 logger = logging.getLogger("nano-ai")
 
@@ -235,6 +236,37 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
 
     command, _, command_argument = text.partition(" ")
     command = command.lower().split("@", 1)[0]
+
+    if command == "/calc":
+        try:
+            result = calculate(command_argument.strip())
+            response_text = f"🧮 نتیجه محاسبه\\n╭──────────────\\n│ {result}\\n╰──────────────"
+        except ValueError as exc:
+            response_text = f"⚠️ {exc}\\nنمونه: /calc (25 + 5) * 3"
+        await rubika.send_message(chat_id, response_text, message_id)
+        return
+
+    if command == "/time":
+        try:
+            timezone = command_argument.strip() or "Europe/Berlin"
+            result = local_time(timezone)
+            response_text = f"🕒 زمان فعلی\\n╭──────────────\\n│ {result}\\n╰──────────────"
+        except ValueError as exc:
+            response_text = f"⚠️ {exc}"
+        await rubika.send_message(chat_id, response_text, message_id)
+        return
+
+    if command == "/convert":
+        parts = command_argument.split()
+        try:
+            if len(parts) != 3:
+                raise ValueError("فرمت: /convert مقدار واحد-مبدأ واحد-مقصد\\nمثال: /convert 12 km mi")
+            result = convert_units(float(parts[0]), parts[1], parts[2])
+            response_text = f"🔄 تبدیل واحد\\n╭──────────────\\n│ {result}\\n╰──────────────"
+        except ValueError as exc:
+            response_text = f"⚠️ {exc}"
+        await rubika.send_message(chat_id, response_text, message_id)
+        return
 
     if command == "/help":
         await rubika.send_message(
