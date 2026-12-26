@@ -45,12 +45,12 @@ This roadmap reflects the code currently present on `main`. A checked item means
 ## Phase 4 — Personality, context, and memory
 
 - [x] Add Persian-first runtime system prompt.
+- [x] Load the maintained base prompt from repository-root `system_prompt.txt` at runtime.
 - [x] Add per-chat/per-user recent message history.
 - [x] Add account-level memory with private/shared visibility.
 - [x] Add natural-language memory capture for explicit remember requests.
 - [x] Add private memory management commands.
 - [x] Exclude private memories and private chat history from group prompts.
-- [ ] Load the maintained prompt from `system_prompt.txt` instead of duplicating prompt text in `main.py`.
 - [ ] Add automated tests for cross-user, cross-chat, and private-to-group isolation.
 - [ ] Implement and test automatic retention enforcement for raw messages.
 - [ ] Add a clear memory deletion confirmation and deletion audit path.
@@ -79,4 +79,4 @@ This roadmap reflects the code currently present on `main`. A checked item means
 
 ## Current release assessment
 
-The bot has a working webhook-to-model-to-Rubika response path and persistent memory/history components. The most important remaining engineering work is integration coverage, administrator-controlled group opt-in, command idempotency, and real retention enforcement.
+The bot has a working webhook-to-model-to-Rubika response path and persistent memory/history components. The immediate engineering priorities are provider and webhook integration coverage, command idempotency, administrator-controlled group opt-in, and real retention enforcement.
