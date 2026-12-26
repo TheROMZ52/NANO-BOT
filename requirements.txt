@@ -3,3 +3,5 @@ aiohttp>=3.11,<4
 uvicorn[standard]>=0.30,<1
 httpx>=0.27,<1
 pytest>=8,<9
+Pillow>=11,<13
+pypdf>=5,<7
