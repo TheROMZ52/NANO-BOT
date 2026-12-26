@@ -25,6 +25,9 @@ NANO-BOT/
 ├── tests/
 │   └── unit/
 │       ├── test_config.py
+│       ├── test_message_idempotency.py
+│       ├── test_openrouter.py
+│       └── test_webhook_flow.py
 │       └── test_rubika_formatting.py
 ├── docs/
 │   ├── ARCHITECTURE.md
