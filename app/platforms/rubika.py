@@ -88,6 +88,58 @@ class RubikaClient:
         result = data.get("data") or {}
         return result if isinstance(result, dict) else {}
 
+    async def get_file(self, file_id: str) -> dict[str, Any]:
+        if not file_id or len(file_id) > 512:
+            raise RubikaAPIError("Invalid Rubika file identifier")
+        return await self.call("getFile", {"file_id": file_id})
+
+    async def download_file(
+        self, download_url: str, max_bytes: int = 8 * 1024 * 1024
+    ) -> bytes:
+        from ipaddress import ip_address
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(download_url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.port not in (None, 443)
+        ):
+            raise RubikaAPIError("Rubika returned an unsafe file URL")
+        try:
+            address = ip_address(parsed.hostname)
+            if not address.is_global:
+                raise RubikaAPIError("Rubika returned a non-public file host")
+        except ValueError:
+            host = parsed.hostname.lower().rstrip(".")
+            if host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
+                raise RubikaAPIError("Rubika returned a local file host")
+
+        try:
+            async with aiohttp.ClientSession(timeout=self.timeout) as session:
+                async with session.get(
+                    download_url, allow_redirects=False
+                ) as response:
+                    if response.status != 200:
+                        raise RubikaAPIError(
+                            f"Rubika file download failed with HTTP {response.status}"
+                        )
+                    length = response.content_length
+                    if length is not None and length > max_bytes:
+                        raise RubikaAPIError("Rubika file exceeds the download limit")
+                    chunks = []
+                    total = 0
+                    async for chunk in response.content.iter_chunked(64 * 1024):
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise RubikaAPIError("Rubika file exceeds the download limit")
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            raise RubikaAPIError("Rubika file download failed") from exc
+
     async def get_me(self) -> dict[str, Any]:
         return await self.call("getMe")
 
