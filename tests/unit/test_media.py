@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -48,9 +49,29 @@ def test_gif_is_reduced_to_a_bounded_set_of_frames():
     assert len([part for part in parts if part["type"] == "image_url"]) <= 6
 
 
-def test_video_is_not_misrepresented_as_analyzed():
-    with pytest.raises(UnsupportedMediaError, match="پشتیبانی"):
+def test_video_is_rejected_when_ffmpeg_cannot_decode_it():
+    with pytest.raises(UnsupportedMediaError, match="استخراج فریم"):
         prepare_media("clip.mp4", b"not a video")
+
+
+def test_video_frame_sampling_is_bounded(monkeypatch, tmp_path):
+    import imageio_ffmpeg
+    import app.platforms.media as media_module
+
+    monkeypatch.setattr(imageio_ffmpeg, "get_ffmpeg_exe", lambda: "ffmpeg")
+
+    def fake_run(command, **kwargs):
+        output_path = Path(command[-1]).parent / "frame-01.jpg"
+        image = Image.new("RGB", (16, 16), (40, 90, 130))
+        image.save(output_path, format="JPEG")
+        return type("Result", (), {"returncode": 0})()
+
+    monkeypatch.setattr(media_module.subprocess, "run", fake_run)
+    parts, description = prepare_media("clip.mp4", b"fake video bytes")
+
+    assert description == "ویدئو (فریم‌های منتخب)"
+    assert any(part["type"] == "image_url" for part in parts)
+    assert "۳۰ ثانیه" in parts[0]["text"]
 
 
 def test_oversized_file_is_rejected_before_parsing():
