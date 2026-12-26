@@ -1,46 +1,56 @@
 # Privacy and Group Response Policy
 
-Nano AI may process messages to generate responses. Group-wide message processing must be transparent and controlled.
+Nano AI processes message content to generate responses. Group processing must be transparent, limited, and controlled by the group administrator and platform permissions.
 
-## Group activation
+## Group activation and consent
 
-- Smart group mode is off until explicitly enabled by an authorized group administrator.
-- Explain to group members that eligible messages may be processed by Nano AI and sent to the configured AI provider.
-- Provide a clear way for administrators to disable the feature.
-- Respect platform permissions and delivery settings. Do not bypass platform restrictions or use hidden collection methods.
+- The per-chat `smart_mode_enabled` database flag defaults to false.
+- Ordinary group messages are ignored while this flag is false.
+- Explicit commands, the Nano prefix, and replies to a stored Nano AI message have separate activation paths.
+- A complete administrator-authorized toggle workflow is not yet implemented.
+- Do not enable delivery of ordinary group messages without authorized administrator approval and notice to group members.
+- Never bypass Rubika's delivery settings or collect messages through hidden methods.
 
 ## Data minimization
 
 - Process only fields needed to determine relevance and generate the requested response.
+- Keep conversation history scoped to the sender and chat.
 - Avoid storing every group message indefinitely.
-- Keep a configurable short history window.
-- Store long-term memory only when useful and appropriate.
-- Never store passwords, access tokens, API keys, or other authentication secrets.
+- Long-term memory should contain only useful facts that the user explicitly asks to remember or that pass the narrow memory policy.
+- Never store passwords, access tokens, API keys, or authentication secrets.
+- The `MEMORY_RETENTION_DAYS` setting exists, but automatic deletion/retention enforcement is not currently implemented.
 
 ## Isolation
 
-- Private conversation history must never be included in group context.
-- Group context must be scoped to its own chat.
-- User memory must be scoped to the correct Rubika account ID across that account's chats.
-- Account memory has two visibility levels: `private` and `shared`.
-- Only low-sensitivity profile facts explicitly classified as `shared` may be added to group prompts; private memories and private chat history stay excluded.
-- Explicit natural-language remember requests may be stored automatically. Sensitive or unclassified facts default to private.
-- A group reply activates Nano AI only when the replied-to message is confirmed as a message sent by Nano AI.
-- Database queries must enforce ownership and chat boundaries.
+- Conversation history is scoped by platform, chat ID, and sender ID.
+- Account memory is scoped by platform and sender account ID across that account's chats.
+- Memory visibility has two levels: `private` and `shared`.
+- Private memories and private-chat history are not loaded into group prompts.
+- Group prompts query only shared memories belonging to the current sender.
+- The shared-memory classifier uses narrow text rules; it is not a complete sensitive-data detector. Unclassified facts should default to private.
+- Display names and usernames are unverified platform metadata and must not be treated as proof of real-world identity.
+- Database queries and unique constraints enforce the intended record boundaries; integration tests for all isolation cases remain outstanding.
 
 ## User controls
 
-Provide commands or equivalent controls to:
+Current private-chat commands:
 
-- View a concise summary of stored memory.
-- Reset personal memory.
-- Request deletion of stored personal data.
-- Disable optional memory features where supported.
+- `/memory` — show a concise list of stored memories and their visibility.
+- `/forget` — delete the user's long-term memories for the Rubika account.
+- `/reset` — delete the user's long-term memories and their message history in the current chat.
+- `/remember text` — explicitly store a memory; the application classifies it as shared or private.
+- Natural-language remember requests beginning with supported phrases such as «یادت باشه ...» are also recognized in private chats.
+
+These commands are blocked in group chats and should be used privately.
+
+## Idempotency and delivery
+
+Ordinary incoming messages are inserted with duplicate-conflict handling before model processing. Command handlers currently run before that insert, so duplicate webhook deliveries can repeat command effects or confirmations. This is a known reliability gap.
 
 ## Logging
 
-Logs should record operational metadata such as event IDs, timestamps, status, and error categories. Message content and secrets should be excluded or redacted by default.
+Operational logs should record status and error categories without exposing message content, tokens, or authorization headers. Review all new log statements for secret and personal-data leakage.
 
 ## External processing
 
-When OpenRouter is used, message content included in a model request is transmitted to that external provider. The deployment owner must review the provider's current privacy and data handling terms and disclose this processing to users.
+When OpenRouter is used, message content included in a model request is transmitted to that external provider. The deployment owner should review the provider's current privacy and data-handling terms and disclose this processing to users.
