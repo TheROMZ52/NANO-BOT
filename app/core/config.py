@@ -10,6 +10,7 @@ class Settings:
     openrouter_model: str | None
     openrouter_base_url: str
     openrouter_timeout: float
+    tavily_api_key: str | None
     supabase_url: str | None
     supabase_service_role_key: str | None
     rubika_token: str | None
@@ -32,6 +33,7 @@ class Settings:
                 "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"
             ).rstrip("/"),
             openrouter_timeout=float(os.getenv("OPENROUTER_TIMEOUT", "45")),
+            tavily_api_key=os.getenv("TAVILY_API_KEY") or None,
             supabase_url=os.getenv("SUPABASE_URL", "").rstrip("/") or None,
             supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY"),
             rubika_token=os.getenv("RUBIKA_TOKEN"),
