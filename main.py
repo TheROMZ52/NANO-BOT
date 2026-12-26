@@ -1,4 +1,5 @@
 import hmac
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -127,28 +128,32 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     await chats.touch("rubika", chat_id, chat_type)
 
     is_group = chat_type == "group"
-    group_mode = False
+    reply_context = None
     replying_to_bot = False
     if is_group and reply_to_message_id:
-        replying_to_bot = await messages.is_assistant_message(
+        reply_context = await messages.get_message_context(
             "rubika", chat_id, reply_to_message_id
         )
-
-    if is_group:
-        group_mode = await chats.smart_mode_enabled("rubika", chat_id)
-        explicit = (
-            text.startswith("/")
-            or "@NanoAI_Bot" in text
-            or has_nano_prefix
-            or replying_to_bot
+        replying_to_bot = bool(
+            reply_context and reply_context.get("role") == "assistant"
         )
-        if isinstance(file_info, dict) and not explicit:
-            return
-        if not group_mode and not explicit:
-            return
+        if not reply_context:
+            replying_to_bot = await messages.is_assistant_message(
+                "rubika", chat_id, reply_to_message_id
+            )
 
-    # Atomically claim every eligible incoming event before commands or model calls.
-    # System-role placeholders keep command payloads out of conversation history.
+    # Keep a lightweight, temporary context record for every group message,
+    # including messages that do not trigger a Nano response.
+    stored_context = {
+        "_nano_group_context": 1,
+        "text": text[:12000],
+        "sender_id": sender_id,
+        "file": {
+            "file_id": str(file_info.get("file_id") or "")[:512],
+            "file_name": str(file_info.get("file_name") or "attachment")[:180],
+            "size": file_info.get("size"),
+        } if is_group and isinstance(file_info, dict) else None,
+    }
     claimed = await messages.save_message_if_new(
         {
             "platform": "rubika",
@@ -156,12 +161,26 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             "user_id": user_id,
             "message_id": message_id,
             "role": "system",
-            "content": "[incoming event claimed]",
+            "content": json.dumps(stored_context, ensure_ascii=False) if is_group else "[incoming event claimed]",
         }
     )
     if not claimed:
         logger.info("Duplicate Rubika message ignored")
         return
+
+    group_mode = False
+    if is_group:
+        group_mode = await chats.smart_mode_enabled("rubika", chat_id)
+        explicit = (
+            text.startswith("/")
+            or "@NanoAI_Bot" in text
+            or has_nano_prefix
+            or bool(reply_to_message_id and (reply_context or replying_to_bot))
+        )
+        if isinstance(file_info, dict) and not explicit:
+            return
+        if not group_mode and not explicit:
+            return
 
     lowered = text.lower()
     if lowered in {"/start", "/start@nanoai_bot"}:
@@ -301,40 +320,72 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             return
 
     media_parts: list[dict[str, Any]] = []
-    media_description = ""
-    if isinstance(file_info, dict):
-        file_id = str(file_info.get("file_id") or "")
-        filename = str(file_info.get("file_name") or "attachment")[:180]
-        declared_size = file_info.get("size")
-        try:
-            if declared_size is not None and int(declared_size) > 8 * 1024 * 1024:
-                raise UnsupportedMediaError("حجم فایل بیشتر از سقف ۸ مگابایت است.")
-            if not file_id:
-                raise UnsupportedMediaError("شناسه فایل در پیام روبیکا وجود ندارد.")
-            file_result = await rubika.get_file(file_id)
-            download_url = str(file_result.get("download_url") or "")
-            if not download_url:
-                raise UnsupportedMediaError("روبیکا لینک دریافت فایل را برنگرداند.")
-            file_bytes = await rubika.download_file(download_url)
-            media_parts, media_description = prepare_media(filename, file_bytes)
-        except UnsupportedMediaError as exc:
-            await rubika.send_message(chat_id, str(exc), message_id)
-            return
-        except RubikaAPIError:
-            await rubika.send_message(
-                chat_id,
-                "دریافت فایل از روبیکا ناموفق بود؛ کمی بعد دوباره امتحان کن.",
-                message_id,
-            )
-            return
-        except (ValueError, TypeError):
-            await rubika.send_message(chat_id, "اطلاعات فایل معتبر نیست.", message_id)
-            return
-        text = text or f"این پیوست را بررسی کن: {filename}"
-        text = f"{text}\n[پیوست: {filename}؛ نوع: {media_description}]"
 
+    async def load_attachment(info: dict[str, Any]) -> tuple[list[dict[str, Any]], str, str]:
+        file_id = str(info.get("file_id") or "")
+        filename = str(info.get("file_name") or "attachment")[:180]
+        declared_size = info.get("size")
+        if declared_size is not None and int(declared_size) > 8 * 1024 * 1024:
+            raise UnsupportedMediaError("حجم فایل بیشتر از سقف ۸ مگابایت است.")
+        if not file_id:
+            raise UnsupportedMediaError("شناسه فایل در پیام روبیکا وجود ندارد.")
+        file_result = await rubika.get_file(file_id)
+        download_url = str(file_result.get("download_url") or "")
+        if not download_url:
+            raise UnsupportedMediaError("روبیکا لینک دریافت فایل را برنگرداند.")
+        file_bytes = await rubika.download_file(download_url)
+        parts, description = prepare_media(filename, file_bytes)
+        return parts, description, filename
+
+    try:
+        if isinstance(file_info, dict):
+            current_parts, media_description, filename = await load_attachment(file_info)
+            media_parts.extend(current_parts)
+            text = text or f"این پیوست را بررسی کن: {filename}"
+            text = f"{text}\n[پیوست: {filename}؛ نوع: {media_description}]"
+
+        if is_group and reply_context and reply_context.get("role") != "assistant":
+            raw_context = str(reply_context.get("content") or "")
+            try:
+                target_data = json.loads(raw_context)
+            except (TypeError, ValueError):
+                target_data = {"text": raw_context}
+            if isinstance(target_data, dict) and target_data.get("_nano_group_context") == 1:
+                target_text = str(target_data.get("text") or "")[:4000]
+                target_sender = str(target_data.get("sender_id") or reply_context.get("user_id") or "نامشخص")[:100]
+                text = (
+                    f"در پاسخ به پیام کاربر {target_sender}: «{target_text or 'پیام بدون متن'}»\n"
+                    f"متن پاسخ فعلی: {text or 'این پیام را بررسی کن'}"
+                )
+                target_file = target_data.get("file")
+                if isinstance(target_file, dict) and target_file.get("file_id"):
+                    target_parts, target_description, target_filename = await load_attachment(target_file)
+                    media_parts.extend(target_parts)
+                    text += f"\n[پیوست پیام مرجع: {target_filename}؛ نوع: {target_description}]"
+            else:
+                text = f"در پاسخ به پیام قبلی: «{raw_context[:4000]}»\n{text}"
+        elif is_group and reply_to_message_id and replying_to_bot:
+            text = f"در پاسخ به پیام قبلی نانو.\n{text or 'ادامه بده'}"
+    except UnsupportedMediaError as exc:
+        await rubika.send_message(chat_id, str(exc), message_id)
+        return
+    except RubikaAPIError:
+        await rubika.send_message(
+            chat_id,
+            "دریافت فایل از روبیکا ناموفق بود؛ کمی بعد دوباره امتحان کن.",
+            message_id,
+        )
+        return
+    except (ValueError, TypeError):
+        await rubika.send_message(chat_id, "اطلاعات فایل معتبر نیست.", message_id)
+        return
+
+    stored_content = (
+        json.dumps({**stored_context, "text": text[:12000]}, ensure_ascii=False)
+        if is_group else text[:12000]
+    )
     await messages.promote_incoming_message(
-        "rubika", chat_id, user_id, message_id, text[:12000]
+        "rubika", chat_id, user_id, message_id, stored_content
     )
 
     history = await messages.recent_messages(
@@ -353,7 +404,15 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         role = item.get("role")
         content = item.get("content")
         if role in {"user", "assistant"} and isinstance(content, str):
-            conversation.append({"role": role, "content": content[:12000]})
+            if is_group:
+                try:
+                    decoded = json.loads(content)
+                    if isinstance(decoded, dict) and decoded.get("_nano_group_context") == 1:
+                        content = str(decoded.get("text") or "")
+                except (TypeError, ValueError):
+                    pass
+            if content:
+                conversation.append({"role": role, "content": content[:12000]})
 
     if is_group:
         conversation[0]["content"] += (
