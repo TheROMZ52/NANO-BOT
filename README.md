@@ -1,33 +1,32 @@
 # Nano AI
 
-**Nano AI** is a Persian-first conversational AI bot for Rubika, powered by models available through OpenRouter.
+**Nano AI** is a Persian-first conversational assistant for Rubika, powered by models available through OpenRouter.
 
-The project is designed around a platform-independent AI core, account-level memory with private/shared visibility, configurable personality, and privacy-aware group replies.
+The current implementation uses a request-driven FastAPI webhook on Vercel, Supabase PostgreSQL for persistence, and a Rubika Bot API adapter. The project keeps platform and provider integrations in separate modules.
 
-> Current status: FastAPI webhook receiver, Rubika Bot API client, OpenRouter chat-completions client, Supabase persistence, per-chat history, account-level shared profile memory, reply-based group activation, and formatted outgoing messages are implemented. Production webhook registration is a separate one-time setup step.
+## Current implementation
 
-## Implemented
+- FastAPI application with root, health, readiness, OpenRouter verification, Rubika webhook registration, and protected webhook routes.
+- Async Rubika Bot API client for chat lookup, message sending, and endpoint registration.
+- OpenRouter Chat Completions client with ordered model fallback, bounded per-model retries, timeouts, and sanitized operational logs.
+- Supabase PostgREST persistence for users, chats, messages, and long-term memories.
+- Per-chat/per-user conversation history and account-level memory.
+- Memory visibility levels: `private` and `shared`; group prompts request only shared memories for the current sender.
+- Natural-language memory capture for explicit phrases such as «یادت باشه من ...».
+- Private commands: `/myid`, `/remember`, `/memory`, `/forget`, and `/reset`.
+- Group reply activation when the replied-to message is confirmed as a Nano AI message.
+- Optional group smart-mode flag stored per chat. Its administrator-facing enable/disable workflow is not yet implemented.
+- Rubika message formatting metadata for supported styles and links, plus message chunking.
+- GitHub Actions unit-test workflow.
 
-- FastAPI application entrypoint for Vercel Python Functions.
-- Configuration-aware health and readiness endpoints.
-- Async Supabase PostgREST client using server-side credentials.
-- Per-user and per-chat message history.
-- Idempotent handling for duplicate incoming message IDs.
-- OpenRouter Chat Completions integration.
-- Official Rubika Bot API client for chat lookup, message sending, and webhook registration.
-- Protected webhook URL using a long random path secret.
-- Private chat responses and opt-in group smart mode.
-- `/start`, `/remember`, `/memory`, `/forget`, and `/reset` commands for user-controlled account memory.
-- Natural-language memory capture for explicit requests such as «یادت باشه من ...».
-- Separate `shared` profile facts and `private` memories; only low-sensitivity profile facts enter group prompts.
-- Group replies when a user replies to a message previously sent by Nano AI, without requiring a name prefix.
-- Rubika message metadata for supported bold, italic, code, quote, spoiler, strike, underline, and link formatting.
-- RLS-enabled PostgreSQL schema with public roles revoked.
-- Python runtime pinned to 3.12.
+## Important implementation limits
 
-## Group privacy
-
-Group smart mode is off by default for each chat. Enable it only after an authorized group administrator has opted in and group members have been informed about AI processing. Rubika's bot configuration must permit receiving ordinary group messages before smart mode can process them. Without that platform permission, the bot can only process messages Rubika delivers to it, such as directed messages and commands.
+- `system_prompt.txt` currently exists as a reference prompt file, but the active runtime prompt is assembled in `main.py`; the file is not loaded by the current application.
+- `MEMORY_RETENTION_DAYS` is parsed by configuration but no automatic retention/purge job currently enforces it.
+- Duplicate-message protection is applied to ordinary messages before model processing. Memory and other command handlers run before that idempotency insert, so duplicate webhook deliveries may repeat command side effects.
+- Group smart mode can be read from the database, but a user-facing, administrator-authorized toggle is not currently exposed.
+- Group replies to explicit commands, the Nano prefix, and verified replies to Nano AI are handled separately from ordinary smart-mode filtering.
+- Unit tests currently cover configuration, formatting/chunking, and a small set of memory-policy rules. Provider, database, webhook, and end-to-end integration coverage remains incomplete.
 
 ## Hosting architecture
 
@@ -37,7 +36,7 @@ Rubika Webhook
      v
 Vercel Python Functions (FastAPI)
      |
-     +------ OpenRouter (LLM)
+     +------ OpenRouter (LLM inference)
      |
      +------ Supabase PostgreSQL (history and memory)
      |
@@ -45,7 +44,7 @@ Vercel Python Functions (FastAPI)
 Rubika Bot API (outbound reply)
 ```
 
-Vercel handles request-driven webhook/API execution. Supabase provides persistent PostgreSQL storage. OpenRouter provides the model API. No dedicated VPS or polling worker is used.
+Vercel handles request-driven webhook/API execution. Supabase provides persistent PostgreSQL storage. OpenRouter provides model inference. No dedicated VPS or always-on polling worker is used.
 
 ## Technology
 
@@ -54,16 +53,18 @@ Vercel handles request-driven webhook/API execution. Supabase provides persisten
 | Language | Python 3.12 |
 | Web application | FastAPI |
 | Async HTTP | aiohttp |
-| Hosting | Vercel Hobby |
+| Hosting | Vercel Functions |
 | LLM provider | OpenRouter |
-| Default model | `openrouter/free` |
+| Model selection | `OPENROUTER_MODEL` environment variable |
 | Database | Supabase PostgreSQL |
 | Repository and CI | GitHub |
 | Tests | pytest |
 
+The sample `.env.example` uses `openrouter/free` as an example model value. Production uses the model configured in Vercel's `OPENROUTER_MODEL` variable; fallback candidates are documented in [Configuration](docs/CONFIGURATION.md).
+
 ## Local development
 
-1. Create a virtual environment.
+1. Create a Python 3.12 virtual environment.
 2. Install dependencies with `pip install -r requirements.txt`.
 3. Run with `uvicorn main:app --reload`.
 4. Check `/api/health` and `/api/health/ready`.
@@ -72,7 +73,7 @@ Vercel handles request-driven webhook/API execution. Supabase provides persisten
 
 1. Import the GitHub repository into Vercel.
 2. Set required environment variables in Vercel Project Settings.
-3. Apply the reviewed SQL migration to the dedicated Nano AI Supabase project.
+3. Apply the reviewed SQL migrations to the dedicated Nano AI Supabase project.
 4. Deploy the FastAPI application.
 5. Register Rubika `ReceiveUpdate` and `ReceiveInlineMessage` endpoints using the protected one-time setup route.
 6. Remove `RUBIKA_SETUP_SECRET` from Vercel after successful registration.
