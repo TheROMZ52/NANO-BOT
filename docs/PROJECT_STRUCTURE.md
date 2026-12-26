@@ -53,10 +53,10 @@ NANO-BOT/
 | `app/platforms/formatting.py` | Markdown-to-Rubika plain text and metadata conversion |
 | `app/providers/openrouter.py` | OpenRouter Chat Completions, ordered model fallback, bounded retries, response parsing |
 | `app/storage/supabase.py` | Async PostgREST client using server-only credentials |
-| `app/storage/repositories.py` | User/chat persistence, message history, idempotent ordinary-message insertion, memory queries |
+| `app/storage/repositories.py` | User/chat persistence, message history, atomic incoming-event claims, command-safe idempotency, memory queries |
 | `app/storage/memory_policy.py` | Natural-language remember extraction and conservative shared-memory classification |
 | `supabase/migrations/` | Initial schema, memory visibility, targeted legacy-memory backfill |
-| `tests/unit/` | Configuration, formatting, chunking, and selected memory-policy tests |
+| `tests/unit/` | Configuration, formatting, chunking, OpenRouter fallback, message idempotency, and selected memory-policy tests |
 | `.github/workflows/tests.yml` | Runs pytest on pushes to main and pull requests |
 
 ## Known gaps
@@ -65,7 +65,7 @@ NANO-BOT/
 - No integration-test suite is currently present.
 - The configured message-retention value is not yet enforced by a scheduled cleanup process.
 - The database has a group smart-mode flag, but no administrator-facing toggle workflow is implemented.
-- Command and natural-language memory side effects are not yet protected by the ordinary-message idempotency guard.
+- Webhook processing uses an at-most-once claim. A durable outbox/recovery mechanism is not yet implemented for failures after a claim.
 
 ## Dependency direction
 
