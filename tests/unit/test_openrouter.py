@@ -145,3 +145,41 @@ def test_openrouter_raises_when_all_models_fail(monkeypatch):
         raise AssertionError("Expected OpenRouterError")
 
     assert len(calls) == 3
+
+
+
+def test_openrouter_sends_media_to_vision_model_without_generic_free_router(monkeypatch):
+    calls = []
+    response = FakeResponse(
+        200,
+        {
+            "model": "nvidia/nemotron-3.5-super-vl:free",
+            "choices": [{"message": {"content": "این یک تصویر آزمایشی است."}}],
+        },
+    )
+    monkeypatch.setattr(
+        openrouter.aiohttp,
+        "ClientSession",
+        lambda timeout=None: FakeSession([response], calls),
+    )
+    media = [{
+        "type": "image_url",
+        "image_url": {"url": "data:image/jpeg;base64,ZmFrZQ=="},
+    }]
+
+    result = asyncio.run(
+        _client().complete(
+            [{"role": "user", "content": "این عکس چیست؟"}],
+            media_parts=media,
+        )
+    )
+
+    assert result == "این یک تصویر آزمایشی است."
+    assert calls[0]["json"]["models"] == ["primary/model"]
+    content = calls[0]["json"]["messages"][-1]["content"]
+    assert content[0] == {"type": "text", "text": "این عکس چیست؟"}
+    assert content[1] == media[0]
+    assert all(
+        "openrouter/free" not in call["json"]["models"]
+        for call in calls
+    )
