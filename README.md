@@ -17,16 +17,16 @@ The current implementation uses a request-driven FastAPI webhook on Vercel, Supa
 - Group reply activation when the replied-to message is confirmed as a Nano AI message.
 - Optional group smart-mode flag stored per chat. Its administrator-facing enable/disable workflow is not yet implemented.
 - Rubika message formatting metadata for supported styles and links, plus message chunking.
+- Runtime system prompt loaded from the repository-root `system_prompt.txt`.
 - GitHub Actions unit-test workflow.
 
 ## Important implementation limits
 
-- `system_prompt.txt` currently exists as a reference prompt file, but the active runtime prompt is assembled in `main.py`; the file is not loaded by the current application.
+- Duplicate-message protection is applied to ordinary messages before model processing. Command and natural-language memory handlers currently run before that idempotency insert, so duplicate webhook deliveries may repeat command side effects.
 - `MEMORY_RETENTION_DAYS` is parsed by configuration but no automatic retention/purge job currently enforces it.
-- Duplicate-message protection is applied to ordinary messages before model processing. Memory and other command handlers run before that idempotency insert, so duplicate webhook deliveries may repeat command side effects.
 - Group smart mode can be read from the database, but a user-facing, administrator-authorized toggle is not currently exposed.
 - Group replies to explicit commands, the Nano prefix, and verified replies to Nano AI are handled separately from ordinary smart-mode filtering.
-- Unit tests currently cover configuration, formatting/chunking, and a small set of memory-policy rules. Provider, database, webhook, and end-to-end integration coverage remains incomplete.
+- Unit tests cover configuration, formatting/chunking, and selected memory-policy rules. Provider, database, webhook, and end-to-end integration coverage remains incomplete.
 
 ## Hosting architecture
 
@@ -91,7 +91,7 @@ Do not deploy real credentials in GitHub files. Never commit API keys, bot token
 ## Project identity
 
 - Name: Nano AI
-- Maintainer / public alias: TheROMZ52
+- Maintainer / public alias: @TheROMZ52
 - Default language: Persian
 
-Use **TheROMZ52** as the public creator/maintainer attribution. Do not publish or infer the maintainer's legal name or other private identity details. Nano AI is the identity of this application. The underlying model and provider should be represented accurately if users ask about them.
+Use **@TheROMZ52** as the public creator/maintainer attribution. Do not publish or infer the maintainer's legal name or other private identity details. Nano AI is the identity of this application. The underlying model and provider should be represented accurately if users ask about them.
