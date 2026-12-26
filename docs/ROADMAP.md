@@ -25,11 +25,11 @@ This roadmap reflects the code currently present on `main`. A checked item means
 
 - [x] Add Rubika Bot API client for chat lookup, sending messages, and endpoint registration.
 - [x] Add protected webhook route and event handling for supported incoming message updates.
-- [x] Add duplicate protection for ordinary incoming messages.
+- [x] Add atomic duplicate protection before commands, natural-memory actions, and ordinary message processing.
 - [x] Add reply-to-Nano message detection using stored assistant message IDs.
 - [x] Add text chunking and formatting metadata.
 - [ ] Add integration tests using sanitized, verified Rubika webhook fixtures.
-- [ ] Add idempotency protection before command side effects as well as ordinary message processing.
+- [x] Add idempotency protection before command side effects as well as ordinary message processing.
 - [ ] Re-verify the live Rubika API contract whenever the adapter is changed.
 
 ## Phase 3 — OpenRouter integration
@@ -79,4 +79,4 @@ This roadmap reflects the code currently present on `main`. A checked item means
 
 ## Current release assessment
 
-The bot has a working webhook-to-model-to-Rubika response path and persistent memory/history components. The immediate engineering priorities are provider and webhook integration coverage, command idempotency, administrator-controlled group opt-in, and real retention enforcement.
+The bot has a working webhook-to-model-to-Rubika response path and persistent memory/history components. The immediate engineering priorities are webhook/provider integration coverage, administrator-controlled group opt-in, and real retention enforcement. Webhook deduplication now covers eligible commands and ordinary messages; durable recovery after a claim but before completion remains a future outbox improvement.
