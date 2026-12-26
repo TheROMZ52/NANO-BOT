@@ -145,11 +145,19 @@ class RubikaClient:
         return await self.call("getMe")
 
     async def get_chat(self, chat_id: str) -> dict[str, Any]:
-        data = await self.call("getChat", {"chat_id": chat_id})
-        nested_chat = data.get("chat")
-        if isinstance(nested_chat, dict):
-            return nested_chat
-        return data
+        last_error: RubikaAPIError | None = None
+        for attempt in range(2):
+            try:
+                data = await self.call("getChat", {"chat_id": chat_id})
+                nested_chat = data.get("chat")
+                if isinstance(nested_chat, dict):
+                    return nested_chat
+                return data
+            except RubikaAPIError as exc:
+                last_error = exc
+                if attempt == 0:
+                    await asyncio.sleep(0.25)
+        raise last_error or RubikaAPIError("Rubika getChat failed")
 
     async def send_message(
         self,
