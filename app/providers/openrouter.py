@@ -331,6 +331,7 @@ class OpenRouterClient:
                             })
 
                             for call in tool_calls:
+                                total_calls += 1
                                 call_id = str(call.get("id") or "")
                                 function = call.get("function")
                                 if not call_id or not isinstance(function, dict):
@@ -358,8 +359,7 @@ class OpenRouterClient:
                                                 name[:80],
                                             )
                                             result = "اجرای ابزار با خطای داخلی روبه‌رو شد."
-                                        total_calls += 1
-
+                                
                                 request_messages.append({
                                     "role": "tool",
                                     "tool_call_id": call_id,
