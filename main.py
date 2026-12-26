@@ -363,7 +363,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         settings.openrouter_timeout,
         settings.max_output_tokens,
     )
-    answer = await ai.complete(conversation, media_parts=media_parts)
+    answer = (\n        await ai.complete(conversation, media_parts=media_parts)\n        if media_parts\n        else await ai.complete(conversation)\n    )
     if is_group and answer.strip() == "NO_REPLY":
         return
 
