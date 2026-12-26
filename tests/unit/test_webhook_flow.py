@@ -291,3 +291,24 @@ def test_group_reply_to_person_includes_original_message_context(monkeypatch):
     stored_prompt = FakeMessages.promoted[-1][-1]
     assert "original-sender" in stored_prompt
     assert "این کد چرا خطا می‌دهد؟" in stored_prompt
+
+def test_group_reply_to_another_member_is_ignored(monkeypatch):
+    _patch(monkeypatch)
+    FakeRubika.chat_type = "Group"
+    FakeMessages.reply_context = {
+        "user_id": "original-sender",
+        "role": "system",
+        "content": '{"_nano_group_context": 1, "text": "لود نمیشه", "sender_id": "original-sender", "file": null}',
+    }
+    settings = _settings()
+    update = _update(
+        "group-human-reply-1", "این مشکل رو داری؟", chat_type="Group",
+        reply_to_message_id="original-message-1",
+    )
+
+    asyncio.run(main._handle_new_message(update, settings))
+
+    assert FakeOpenRouter.calls == 0
+    assert FakeMessages.promoted == []
+    assert FakeRubika.instances[0].sent == []
+
