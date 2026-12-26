@@ -9,10 +9,27 @@ class ToolError(RuntimeError):
     pass
 
 
+_RESTRICTED_SEARCH_TERMS = (
+    "firearm", "firearms", "gun", "guns", "ammunition", "ammo", "weapon for sale",
+    "buy weapon", "buy a weapon", "knife for sale", "pepper spray", "taser",
+    "cannabis", "marijuana", "weed", "cocaine", "heroin", "methamphetamine",
+    "fentanyl", "buy drugs", "drug dealer", "vape", "vaping products", "nicotine",
+    "cigarette", "cigarettes", "alcohol", "beer", "wine", "liquor", "casino",
+    "gambling", "sports betting", "sportsbook", "betting app", "porn", "pornography",
+    "اسلحه", "تفنگ", "مهمات", "خرید سلاح", "فروش سلاح", "چاقوی رزمی",
+    "اسپری فلفل", "شوکر", "مواد مخدر", "حشیش", "ماریجوانا", "کوکائین",
+    "هروئین", "مت‌آمفتامین", "قمار", "شرط‌بندی", "کازینو", "سایت شرط‌بندی",
+    "مشروب", "نوشیدنی الکلی", "سیگار", "ویپ", "نیکوتین", "پورنوگرافی", "پورن",
+)
+
+
 async def web_search(query: str, api_key: str, max_results: int = 5) -> str:
     query = query.strip()
     if not query or len(query) > 400:
         raise ToolError("عبارت جست‌وجو خالی یا بیش از حد طولانیه.")
+    normalized_query = query.casefold()
+    if any(term in normalized_query for term in _RESTRICTED_SEARCH_TERMS):
+        raise ToolError("نمی‌تونم برای پیدا کردن یا دسترسی به محتوای مربوط به کالاها و فعالیت‌های محدودشده جست‌وجو کنم.")
     if not api_key:
         raise ToolError("جست‌وجوی وب هنوز پیکربندی نشده؛ کلید Tavily باید در تنظیمات سرور ثبت بشه.")
     timeout = aiohttp.ClientTimeout(total=18)
