@@ -93,7 +93,7 @@ def test_openrouter_uses_next_model_when_primary_returns_empty_content(monkeypat
     assert result == "پاسخ پشتیبان"
     assert [call["json"]["models"] for call in calls] == [
         ["primary/model"],
-        ["google/gemma-4-26b-a4b-it:free"],
+        ["nvidia/nemotron-3.5-super-vl:free"],
     ]
 
 
@@ -120,7 +120,7 @@ def test_openrouter_falls_back_after_http_error(monkeypatch):
 
     assert result == "درست شد"
     assert len(calls) == 2
-    assert calls[1]["json"]["models"] == ["google/gemma-4-26b-a4b-it:free"]
+    assert calls[1]["json"]["models"] == ["nvidia/nemotron-3.5-super-vl:free"]
 
 
 def test_openrouter_raises_when_all_models_fail(monkeypatch):
@@ -145,7 +145,7 @@ def test_openrouter_raises_when_all_models_fail(monkeypatch):
     else:
         raise AssertionError("Expected OpenRouterError")
 
-    assert len(calls) == 4
+    assert len(calls) == 3
 
 
 
