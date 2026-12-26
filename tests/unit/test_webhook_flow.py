@@ -69,6 +69,7 @@ class FakeMessages:
     claim_calls = []
     promoted = []
     assistant_reply = False
+    reply_context = None
 
     def __init__(self, db):
         pass
@@ -80,6 +81,9 @@ class FakeMessages:
             return False
         self.__class__.claimed.add(key)
         return True
+
+    async def get_message_context(self, *args):
+        return self.__class__.reply_context
 
     async def promote_incoming_message(self, *args):
         self.__class__.promoted.append(args)
@@ -131,6 +135,7 @@ def _patch(monkeypatch):
     FakeMessages.claim_calls.clear()
     FakeMessages.promoted.clear()
     FakeMessages.assistant_reply = False
+    FakeMessages.reply_context = None
     FakeMemories.added.clear()
     FakeMemories.shared_reads.clear()
     FakeMemories.private_reads.clear()
@@ -260,5 +265,28 @@ def test_unaddressed_group_message_is_ignored_when_smart_mode_is_off(monkeypatch
     asyncio.run(main._handle_new_message(update, settings))
 
     assert FakeOpenRouter.calls == 0
-    assert FakeMessages.claim_calls == []
+    assert len(FakeMessages.claim_calls) == 1
+    assert FakeMessages.claim_calls[0]["role"] == "system"
     assert FakeMessages.promoted == []
+
+
+
+def test_group_reply_to_person_includes_original_message_context(monkeypatch):
+    _patch(monkeypatch)
+    FakeRubika.chat_type = "Group"
+    FakeMessages.reply_context = {
+        "user_id": "original-sender",
+        "role": "system",
+        "content": '{"_nano_group_context": 1, "text": "این کد چرا خطا می‌دهد؟", "sender_id": "original-sender", "file": null}',
+    }
+    settings = _settings()
+    update = _update(
+        "group-person-reply-1", "مشکلش رو پیدا کن", chat_type="Group",
+        reply_to_message_id="original-message-1",
+    )
+
+    asyncio.run(main._handle_new_message(update, settings))
+
+    assert FakeOpenRouter.calls == 1
+    user_messages = [item["content"] for item in FakeOpenRouter.conversations[0] if item["role"] == "user"]
+    assert any("original-sender" in item and "این کد چرا خطا می‌دهد؟" in item for item in user_messages)
