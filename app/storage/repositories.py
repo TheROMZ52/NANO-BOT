@@ -43,6 +43,55 @@ class MessageRepository:
     def __init__(self, db: SupabaseREST) -> None:
         self.db = db
 
+    async def claim_inbox_event(
+        self,
+        platform: str,
+        chat_id: str,
+        message_id: str,
+        user_id: str,
+        payload: dict[str, Any],
+    ) -> bool:
+        result = await self.db.rpc(
+            "nano_claim_inbox_event",
+            {
+                "p_platform": platform,
+                "p_chat_id": chat_id,
+                "p_message_id": message_id,
+                "p_user_id": user_id,
+                "p_payload": payload,
+            },
+        )
+        return result is True
+
+    async def complete_inbox_event(
+        self, platform: str, chat_id: str, message_id: str
+    ) -> Any:
+        return await self.db.rpc(
+            "nano_complete_inbox_event",
+            {
+                "p_platform": platform,
+                "p_chat_id": chat_id,
+                "p_message_id": message_id,
+            },
+        )
+
+    async def fail_inbox_event(
+        self,
+        platform: str,
+        chat_id: str,
+        message_id: str,
+        error_code: str,
+    ) -> Any:
+        return await self.db.rpc(
+            "nano_fail_inbox_event",
+            {
+                "p_platform": platform,
+                "p_chat_id": chat_id,
+                "p_message_id": message_id,
+                "p_error_code": error_code[:80],
+            },
+        )
+
     async def save_message(self, message: dict[str, Any]) -> Any:
         return await self.db.upsert(
             "nano_messages",
