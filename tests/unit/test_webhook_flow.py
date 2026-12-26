@@ -271,7 +271,7 @@ def test_unaddressed_group_message_is_ignored_when_smart_mode_is_off(monkeypatch
 
 
 
-def test_group_reply_to_person_includes_original_message_context(monkeypatch):
+def test_group_reply_to_person_is_ignored_even_with_smart_mode_off(monkeypatch):
     _patch(monkeypatch)
     FakeRubika.chat_type = "Group"
     FakeMessages.reply_context = {
@@ -287,11 +287,9 @@ def test_group_reply_to_person_includes_original_message_context(monkeypatch):
 
     asyncio.run(main._handle_new_message(update, settings))
 
-    assert FakeOpenRouter.calls == 1
-    stored_prompt = FakeMessages.promoted[-1][-1]
-    assert "original-sender" in stored_prompt
-    assert "این کد چرا خطا می‌دهد؟" in stored_prompt
-
+    assert FakeOpenRouter.calls == 0
+    assert FakeMessages.promoted == []
+    assert FakeRubika.instances[0].sent == []
 def test_group_reply_to_another_member_is_ignored(monkeypatch):
     _patch(monkeypatch)
     FakeRubika.chat_type = "Group"
