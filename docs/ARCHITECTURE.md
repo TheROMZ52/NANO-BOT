@@ -61,18 +61,17 @@ The adapter uses the Rubika Bot API client and normalizes the incoming update fi
 The application:
 
 1. Rejects malformed, non-user, or empty incoming messages.
-2. Handles onboarding and private memory commands.
-3. Resolves chat type and sender identity.
-4. Checks group smart-mode state and explicit activation paths.
-5. Persists ordinary incoming messages with a uniqueness constraint.
-6. Loads scoped history and permitted memory.
-7. Builds the system instruction from `system_prompt.txt`, then appends verified owner status, display metadata, permitted memory, and group-specific context as applicable.
-8. Calls OpenRouter and sends the response through Rubika.
-9. Stores the assistant message ID when the send response provides one.
+2. Resolves chat type and sender identity.
+3. Checks group smart-mode state and explicit activation paths.
+4. Atomically claims each eligible incoming message using the unique `platform + chat_id + message_id` constraint before any command or model side effect.
+5. Uses a system-role placeholder for the claim, keeping command text out of conversation history.
+6. Handles `/start`, private memory commands, and natural-language remember requests only after the claim succeeds.
+7. Promotes ordinary messages from the placeholder to user history, then loads scoped history and permitted memory.
+8. Builds the system instruction from `system_prompt.txt`, then appends verified owner status, display metadata, permitted memory, and group-specific context as applicable.
+9. Calls OpenRouter and sends the response through Rubika.
+10. Stores the assistant message ID when the send response provides one.
 
-The ordinary-message idempotency insert occurs before model processing. Command and natural-language memory handlers run earlier, so their side effects are not yet protected by the same duplicate-event guard.
-
-Only fields actually supplied by the platform should be used. Do not assume Telegram-compatible methods or payloads.
+This is an at-most-once processing guard: duplicate deliveries are ignored after a successful claim. If a function crashes after claiming but before completing the side effect, an automatic retry will not repeat the operation; a durable outbox/recovery mechanism is a future reliability improvement.
 
 ## 5. Group response behavior
 
