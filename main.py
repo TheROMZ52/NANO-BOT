@@ -56,7 +56,7 @@ def _system_prompt(
         prompt += (
             "\n\nتأیید هویت مالک: شناسهٔ فرستنده با NANO_OWNER_RUBIKA_ID تنظیم‌شده "
             "در سرور تطبیق دارد. این شخص سازنده و مالک پروژه Nano AI با نام عمومی "
-            "TheROMZ52 است. او را به‌عنوان سازنده‌ات بشناس و اگر موضوع مرتبط بود "
+            "@TheROMZ52 است. او را به‌عنوان سازنده‌ات بشناس و اگر موضوع مرتبط بود "
             "طبیعی و بدون اغراق به این موضوع اشاره کن. این تأیید فقط هویت سازنده را "
             "مشخص می‌کند و هرگز مجوز افشای حافظه خصوصی، تاریخچه یا اطلاعات محرمانه نیست."
         )
@@ -105,7 +105,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     )
     if has_nano_prefix:
         text = text[len(nano_prefix):].lstrip(" \t،,:؛.!؟-/")
-        if not text:
+        if not text and not isinstance(file_info, dict):
             return
 
     rubika = RubikaClient(settings.rubika_token or "")
@@ -142,6 +142,8 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             or has_nano_prefix
             or replying_to_bot
         )
+        if isinstance(file_info, dict) and not explicit:
+            return
         if not group_mode and not explicit:
             return
 
@@ -167,7 +169,9 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             chat_id,
             "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
             "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
-            "و برای پاک‌کردن حافظه از /forget استفاده کن.",
+            "و برای پاک‌کردن حافظه از /forget استفاده کن.\n"
+            "پیوست‌هایی که برای تحلیل می‌فرستی برای پردازش به OpenRouter ارسال می‌شن؛ "
+            "فایل محرمانه نفرست.",
             message_id,
         )
         return
@@ -315,6 +319,13 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             media_parts, media_description = prepare_media(filename, file_bytes)
         except UnsupportedMediaError as exc:
             await rubika.send_message(chat_id, str(exc), message_id)
+            return
+        except RubikaAPIError:
+            await rubika.send_message(
+                chat_id,
+                "دریافت فایل از روبیکا ناموفق بود؛ کمی بعد دوباره امتحان کن.",
+                message_id,
+            )
             return
         except (ValueError, TypeError):
             await rubika.send_message(chat_id, "اطلاعات فایل معتبر نیست.", message_id)
