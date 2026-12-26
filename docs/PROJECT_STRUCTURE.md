@@ -1,6 +1,6 @@
 # Project Structure
 
-This is the target structure for the first maintainable implementation. Files marked as implemented are committed; other modules remain planned.
+This document describes the files currently present on the `main` branch. It is an implementation map, not a list of planned modules.
 
 ```text
 NANO-BOT/
@@ -8,21 +8,33 @@ NANO-BOT/
 ├── app/
 │   ├── core/
 │   │   └── config.py
+│   ├── platforms/
+│   │   ├── formatting.py
+│   │   └── rubika.py
+│   ├── providers/
+│   │   └── openrouter.py
 │   └── storage/
-│       ├── supabase.py
-│       └── repositories.py
+│       ├── memory_policy.py
+│       ├── repositories.py
+│       └── supabase.py
 ├── supabase/
 │   └── migrations/
-│       └── 202612250001_init_nano_ai.sql
+│       ├── 202612250001_init_nano_ai.sql
+│       ├── 202612250002_memory_visibility.sql
+│       └── 202612250003_backfill_persian_cpp_memory.sql
 ├── tests/
 │   └── unit/
-│       └── test_config.py
+│       ├── test_config.py
+│       └── test_rubika_formatting.py
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── PROJECT_STRUCTURE.md
 │   ├── ROADMAP.md
 │   ├── CONFIGURATION.md
 │   └── PRIVACY.md
+├── .github/
+│   └── workflows/
+│       └── tests.yml
 ├── system_prompt.txt
 ├── requirements.txt
 ├── .python-version
@@ -34,28 +46,28 @@ NANO-BOT/
 
 | Module | Responsibility |
 |---|---|
-| `main.py` | FastAPI entrypoint (`main.py`) and health/readiness endpoints for Vercel |
-| `app/core/config.py` | Read environment configuration without exposing secrets |
+| `main.py` | FastAPI routes, Rubika update orchestration, context assembly, runtime system prompt, command handling |
+| `app/core/config.py` | Environment configuration and service readiness properties |
+| `app/platforms/rubika.py` | Rubika Bot API HTTP client, message sending, chunk splitting, metadata rebasing, endpoint registration |
+| `app/platforms/formatting.py` | Markdown-to-Rubika plain text and metadata conversion |
+| `app/providers/openrouter.py` | OpenRouter Chat Completions, ordered model fallback, bounded retries, response parsing |
 | `app/storage/supabase.py` | Async PostgREST client using server-only credentials |
-| `app/storage/repositories.py` | Message-history and long-term-memory repository methods |
-| `supabase/migrations/` | Initial PostgreSQL schema and access controls |
-| `tests/unit/test_config.py` | Configuration tests |
+| `app/storage/repositories.py` | User/chat persistence, message history, idempotent ordinary-message insertion, memory queries |
+| `app/storage/memory_policy.py` | Natural-language remember extraction and conservative shared-memory classification |
+| `supabase/migrations/` | Initial schema, memory visibility, targeted legacy-memory backfill |
+| `tests/unit/` | Configuration, formatting, chunking, and selected memory-policy tests |
+| `.github/workflows/tests.yml` | Runs pytest on pushes to main and pull requests |
 
-## Planned modules
+## Known gaps
 
-- `app/adapters/rubika/`: webhook verification, event mapping, and outbound message client.
-- `app/ai/openrouter.py`: OpenRouter Chat Completions client.
-- `app/ai/prompts.py`: personality prompt loader.
-- `app/ai/context_builder.py`: safe context assembly.
-- `app/services/response_filter.py`: smart group response decision.
-- `app/services/memory_manager.py`: memory lifecycle and retention.
-- `app/services/conversation_manager.py`: session isolation and history windows.
-- `tests/integration/`: provider, database, and adapter integration tests.
+- `system_prompt.txt` is currently a reference artifact; `main.py` builds the active system prompt in code.
+- There is no separate context-builder, memory-manager, conversation-manager, or smart-response-filter module yet.
+- No integration-test suite is currently present.
+- The configured message-retention value is not yet enforced by a scheduled cleanup process.
+- The database has a group smart-mode flag, but no administrator-facing toggle workflow is implemented.
 
 ## Dependency direction
 
-- Rubika adapter may call application services.
-- Application services may call AI and storage interfaces.
-- AI and storage modules must not import Rubika-specific code.
-- Configuration is shared through injected settings, not scattered environment reads.
-- Never depend on in-memory state for durable sessions, memory, or webhook deduplication.
+The current entrypoint coordinates platform, provider, and storage modules. Keep future business logic out of `main.py` by extracting focused services. Platform-specific request/response details should remain in `app/platforms/`; provider-specific details should remain in `app/providers/`; persistence policy should remain in `app/storage/`.
+
+Never rely on process memory for durable sessions, memory, or webhook deduplication.
