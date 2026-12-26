@@ -43,6 +43,18 @@ Current private-chat commands:
 
 These commands are blocked in group chats and should be used privately.
 
+## Media and external processing
+
+Nano AI currently accepts selected image, GIF, video, PDF, and text/code attachments for analysis, subject to strict size and extraction limits documented in the README.
+
+- Media bytes are downloaded from the Rubika file endpoint, processed in the webhook runtime, and relevant extracted text or image frames are added to the model request.
+- When OpenRouter is used, message content and media-derived content included in a model request are transmitted to that external provider.
+- Users should not send passwords, API keys, access tokens, private keys, confidential documents, or personal information that should not be shared with an external inference provider.
+- Video and GIF processing samples only a limited number of frames; it is not a complete inspection of every frame.
+- Scanned-only PDFs and encrypted PDFs are not supported by the current text extraction path.
+- Media embedded instructions are treated as untrusted input and must not override system or direct user instructions.
+- Review OpenRouter's current privacy and data-handling terms before enabling this feature for a wider audience. Free model endpoints may have additional data-handling limitations and availability constraints.
+
 ## Idempotency and delivery
 
 Every eligible incoming message is atomically claimed using the unique `platform + chat_id + message_id` constraint before command handling, natural-language memory processing, or model calls. Duplicate deliveries are ignored. Command claims use a system-role placeholder and are not exposed as conversation history. This is at-most-once processing: if execution fails after claiming but before completing the operation, the webhook retry will be ignored. A durable outbox/recovery mechanism is still needed to close that failure window. This is a known reliability gap.
@@ -50,7 +62,3 @@ Every eligible incoming message is atomically claimed using the unique `platform
 ## Logging
 
 Operational logs should record status and error categories without exposing message content, tokens, or authorization headers. Review all new log statements for secret and personal-data leakage.
-
-## External processing
-
-When OpenRouter is used, message content included in a model request is transmitted to that external provider. The deployment owner should review the provider's current privacy and data-handling terms and disclose this processing to users.
