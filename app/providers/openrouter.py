@@ -47,17 +47,39 @@ class OpenRouterClient:
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             raise OpenRouterError("OpenRouter verification request failed") from exc
 
-    async def complete(self, messages: list[dict[str, str]]) -> str:
+    async def complete(\n        self, messages: list[dict[str, Any]], media_parts: list[dict[str, Any]] | None = None\n    ) -> str:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
             "X-Title": "Nano AI",
         }
-        fallback_models = list(dict.fromkeys([
+        fallback_candidates = [
             self.model,
             "nvidia/nemotron-3.5-super-vl:free",
-            "openrouter/free",
-        ]))
+        ]
+        if not media_parts:
+            fallback_candidates.append("openrouter/free")
+        fallback_models = list(dict.fromkeys(fallback_candidates))
+
+        request_messages: list[dict[str, Any]] = [
+            dict(message) for message in messages
+        ]
+        if media_parts:
+            user_index = next(
+                (index for index in range(len(request_messages) - 1, -1, -1)
+                 if request_messages[index].get("role") == "user"),
+                None,
+            )
+            if user_index is None:
+                raise OpenRouterError("Media request has no user message")
+            existing_content = request_messages[user_index].get("content", "")
+            content_parts: list[dict[str, Any]] = []
+            if isinstance(existing_content, str) and existing_content:
+                content_parts.append({"type": "text", "text": existing_content})
+            elif isinstance(existing_content, list):
+                content_parts.extend(existing_content)
+            content_parts.extend(media_parts)
+            request_messages[user_index]["content"] = content_parts
 
         def safe_value(value: Any, limit: int = 120) -> str:
             if not isinstance(value, (str, int, float, bool)):
@@ -85,7 +107,7 @@ class OpenRouterClient:
                 for model in fallback_models:
                     payload: dict[str, Any] = {
                         "models": [model],
-                        "messages": messages,
+                        "messages": request_messages,
                         "max_tokens": self.max_output_tokens,
                         "temperature": 0.7,
                     }
