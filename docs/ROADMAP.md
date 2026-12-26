@@ -1,82 +1,82 @@
 # Nano AI — Development Roadmap
 
-Complete milestones in order and keep the default branch deployable as features are added.
+This roadmap reflects the code currently present on `main`. A checked item means the corresponding implementation exists; it does not automatically mean every production scenario has passed integration testing.
 
 ## Phase 0 — Hosting foundation
 
-- [x] Select Vercel as the serverless Python host.
+- [x] Select Vercel Functions as the request-driven Python host.
 - [x] Select Supabase PostgreSQL for persistent storage.
-- [x] Add a FastAPI entrypoint and health/readiness endpoints.
-- [x] Link the GitHub repository to the Vercel project.
-- [x] Add a Python 3.12 runtime pin.
-- [ ] Configure production environment variables.
-- [ ] Verify production health endpoints after configuration.
-
-**Exit criteria:** Vercel serves the health endpoint successfully without exposing secrets.
+- [x] Add FastAPI entrypoint and health/readiness endpoints.
+- [x] Add Python 3.12 runtime pin and GitHub Actions test workflow.
+- [x] Add environment-based configuration.
+- [ ] Add automated deployment smoke tests for production health endpoints.
 
 ## Phase 1 — Database foundation
 
 - [x] Add async Supabase PostgREST client.
-- [x] Add initial message and memory repository methods.
-- [x] Add initial SQL schema with RLS and server-only grants.
-- [ ] Select or create a dedicated Nano AI Supabase project.
-- [ ] Apply the migration and verify tables and access controls.
-- [ ] Add database integration tests.
+- [x] Add repositories for users, chats, messages, and memories.
+- [x] Add initial PostgreSQL schema with RLS and server-only grants.
+- [x] Add memory visibility migration (`private` / `shared`).
+- [x] Add the targeted C++ profile-memory backfill migration.
+- [ ] Add database integration tests for ownership, isolation, and deletion.
+- [ ] Add backup/restore verification.
 
-**Exit criteria:** a production database connection can safely persist and retrieve test records.
+## Phase 2 — Rubika webhook and adapter
 
-## Phase 2 — Rubika webhook
-
-- [ ] Confirm the current official Rubika Bot API and webhook delivery contract.
-- [ ] Implement webhook authenticity validation if officially supported.
-- [ ] Normalize incoming private and group events.
-- [ ] Implement outbound text messages.
-- [ ] Add duplicate-event protection in PostgreSQL.
-- [ ] Add adapter tests using verified example payloads.
-
-**Exit criteria:** a private test message can be received and answered reliably.
+- [x] Add Rubika Bot API client for chat lookup, sending messages, and endpoint registration.
+- [x] Add protected webhook route and event handling for supported incoming message updates.
+- [x] Add duplicate protection for ordinary incoming messages.
+- [x] Add reply-to-Nano message detection using stored assistant message IDs.
+- [x] Add text chunking and formatting metadata.
+- [ ] Add integration tests using sanitized, verified Rubika webhook fixtures.
+- [ ] Add idempotency protection before command side effects as well as ordinary message processing.
+- [ ] Re-verify the live Rubika API contract whenever the adapter is changed.
 
 ## Phase 3 — OpenRouter integration
 
-- [ ] Implement reusable async HTTP client.
-- [ ] Read API key and model ID from environment.
-- [ ] Implement Chat Completions request and response parsing.
-- [ ] Add timeouts, bounded retries, and error mapping.
-- [ ] Add mocked unit tests.
-- [ ] Add usage and cost guardrails where provider metadata allows.
-
-**Exit criteria:** a test command can send a prompt to the configured model without exposing credentials.
+- [x] Add async Chat Completions client.
+- [x] Read API key, primary model, timeout, and output-token limit from environment.
+- [x] Add ordered model fallback.
+- [x] Add bounded retry handling for eligible 429 responses.
+- [x] Add response validation and sanitized model/finish-reason logs.
+- [ ] Add mocked unit tests for success, empty content, malformed responses, HTTP errors, 429 handling, and fallback order.
+- [ ] Add production usage/cost monitoring where provider metadata allows.
 
 ## Phase 4 — Personality, context, and memory
 
-- [ ] Add `system_prompt.txt` loader.
-- [ ] Define Persian-first assistant identity and response style.
-- [ ] Add context builder with token/history limits.
-- [ ] Include only relevant memory and conversation context.
-- [ ] Add explicit memory reset and retention operations.
-- [ ] Add isolation tests for multiple users and groups.
+- [x] Add Persian-first runtime system prompt.
+- [x] Add per-chat/per-user recent message history.
+- [x] Add account-level memory with private/shared visibility.
+- [x] Add natural-language memory capture for explicit remember requests.
+- [x] Add private memory management commands.
+- [x] Exclude private memories and private chat history from group prompts.
+- [ ] Load the maintained prompt from `system_prompt.txt` instead of duplicating prompt text in `main.py`.
+- [ ] Add automated tests for cross-user, cross-chat, and private-to-group isolation.
+- [ ] Implement and test automatic retention enforcement for raw messages.
+- [ ] Add a clear memory deletion confirmation and deletion audit path.
 
-**Exit criteria:** personality remains consistent and context stays within limits without mixing users.
+## Phase 5 — Group behavior
 
-## Phase 5 — Smart group responses
-
-- [ ] Add per-group opt-in setting.
-- [ ] Add direct mention and reply-to-bot detection when platform metadata supports it.
-- [ ] Add deterministic relevance rules.
-- [ ] Add lightweight semantic relevance classification.
-- [ ] Add cooldown, rate limits, and duplicate reply protection.
-- [ ] Add transparent group notice and admin disable control.
-- [ ] Test false-positive and false-negative cases.
-
-**Exit criteria:** the bot answers useful messages selectively and does not respond to every ordinary group message.
+- [x] Add per-chat `smart_mode_enabled` database flag, defaulting to off.
+- [x] Add verified reply-to-Nano activation.
+- [x] Add prefix/command handling and LLM-based `NO_REPLY` suppression for group responses.
+- [ ] Add an administrator-authorized command or control to enable/disable smart mode.
+- [ ] Ensure all group processing paths obey the documented opt-in and member-notice policy.
+- [ ] Add cooldowns and per-group rate limits.
+- [ ] Add deterministic pre-filtering or a lightweight relevance classifier before main-model calls.
+- [ ] Test false-positive, false-negative, and high-volume group scenarios.
 
 ## Phase 6 — Operations and release
 
-- [ ] Add structured logs and secret redaction.
-- [ ] Add health and readiness checks.
-- [ ] Document backup and restore.
-- [ ] Document data retention and user memory reset.
+- [x] Add health and readiness endpoints.
+- [x] Add GitHub Actions unit-test workflow.
+- [x] Add sanitized operational logging in the OpenRouter client.
+- [ ] Add consistent structured logs and secret/message redaction across all adapters.
+- [ ] Add webhook failure, latency, and provider fallback monitoring.
+- [ ] Document retention enforcement, backup/restore, and incident response.
 - [ ] Run security, integration, and load tests.
-- [ ] Publish a versioned release.
+- [ ] Publish a versioned release with a tested rollback procedure.
 
-**Exit criteria:** reproducible deployment with documented configuration and rollback steps.
+## Current release assessment
+
+The bot has a working webhook-to-model-to-Rubika response path and persistent memory/history components. The most important remaining engineering work is integration coverage, administrator-controlled group opt-in, command idempotency, and real retention enforcement.
