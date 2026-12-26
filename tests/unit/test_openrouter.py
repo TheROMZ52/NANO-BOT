@@ -201,7 +201,7 @@ def test_openrouter_executes_tool_call_and_returns_final_answer(monkeypatch):
                             "type": "function",
                             "function": {
                                 "name": "get_weather",
-                                "arguments": "{\\"city\\": \\"Hamburg\\"}",
+                                "arguments": '{"city": "Hamburg"}',
                             },
                         }],
                     },
