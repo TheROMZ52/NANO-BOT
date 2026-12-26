@@ -131,6 +131,21 @@ class MessageRepository:
             prefer="return=minimal",
         )
 
+    async def get_message_context(
+        self, platform: str, chat_id: str, message_id: str
+    ) -> dict[str, Any] | None:
+        rows = await self.db.select(
+            "nano_messages",
+            columns="user_id,message_id,role,content,created_at",
+            filters={
+                "platform": f"eq.{platform}",
+                "chat_id": f"eq.{chat_id}",
+                "message_id": f"eq.{message_id}",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
     async def is_assistant_message(
         self, platform: str, chat_id: str, message_id: str
     ) -> bool:
