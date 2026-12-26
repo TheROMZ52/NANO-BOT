@@ -1,6 +1,7 @@
 import asyncio
+import json
 import logging
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import aiohttp
 
@@ -241,3 +242,140 @@ class OpenRouterClient:
             raise OpenRouterError("OpenRouter connection failed") from exc
 
         raise OpenRouterError(f"All configured models failed; {last_error}")
+
+
+    async def complete_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        tool_executor: Callable[[str, dict[str, Any]], Awaitable[str]],
+        max_tool_rounds: int = 4,
+        max_tool_calls: int = 6,
+    ) -> str:
+        if not tools:
+            return await self.complete(messages)
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "X-Title": "Nano AI",
+        }
+        candidates = list(dict.fromkeys([self.model, "openrouter/free"]))
+        last_error = "No tool-capable model returned usable text"
+
+        try:
+            async with aiohttp.ClientSession(timeout=self.timeout) as session:
+                for model in candidates:
+                    request_messages = [dict(item) for item in messages]
+                    total_calls = 0
+                    try:
+                        for round_index in range(max_tool_rounds + 1):
+                            payload = {
+                                "models": [model],
+                                "messages": request_messages,
+                                "tools": tools,
+                                "tool_choice": "auto",
+                                "max_tokens": self.max_output_tokens,
+                                "temperature": 0.4,
+                            }
+                            async with session.post(
+                                f"{self.base_url}/chat/completions",
+                                headers=headers,
+                                json=payload,
+                            ) as response:
+                                if response.status >= 400:
+                                    status = response.status
+                                    last_error = f"HTTP {status} for tool model {model}"
+                                    logger.warning(
+                                        "OpenRouter tool model failed; requested_model=%s; status=%s",
+                                        model[:120],
+                                        status,
+                                    )
+                                    break
+                                data = await response.json(content_type=None)
+
+                            try:
+                                choice = data["choices"][0]
+                                assistant_message = choice["message"]
+                            except (KeyError, IndexError, TypeError):
+                                last_error = f"Invalid tool response from {model}"
+                                break
+
+                            tool_calls = assistant_message.get("tool_calls")
+                            if not isinstance(tool_calls, list) or not tool_calls:
+                                content = assistant_message.get("content")
+                                if isinstance(content, list):
+                                    content = "".join(
+                                        part.get("text", "")
+                                        for part in content
+                                        if isinstance(part, dict)
+                                    )
+                                if isinstance(content, str) and content.strip():
+                                    logger.info(
+                                        "OpenRouter tool conversation completed; requested_model=%s; tool_calls=%s",
+                                        model[:120],
+                                        total_calls,
+                                    )
+                                    return content.strip()
+                                last_error = f"Empty final response from {model}"
+                                break
+
+                            if round_index >= max_tool_rounds:
+                                last_error = "Tool round limit reached"
+                                break
+
+                            request_messages.append({
+                                "role": "assistant",
+                                "content": assistant_message.get("content"),
+                                "tool_calls": tool_calls,
+                            })
+
+                            for call in tool_calls:
+                                call_id = str(call.get("id") or "")
+                                function = call.get("function")
+                                if not call_id or not isinstance(function, dict):
+                                    continue
+                                name = function.get("name")
+                                raw_arguments = function.get("arguments", "{}")
+                                result = ""
+                                if total_calls >= max_tool_calls:
+                                    result = "محدودیت تعداد اجرای ابزار در این پاسخ پر شده."
+                                elif not isinstance(name, str) or not isinstance(raw_arguments, str):
+                                    result = "درخواست ابزار ساختار معتبری نداره."
+                                else:
+                                    try:
+                                        arguments = json.loads(raw_arguments)
+                                    except (json.JSONDecodeError, TypeError):
+                                        arguments = None
+                                    if not isinstance(arguments, dict):
+                                        result = "ورودی ابزار JSON معتبر نیست."
+                                    else:
+                                        try:
+                                            result = await tool_executor(name, arguments)
+                                        except Exception:
+                                            logger.exception(
+                                                "Nano tool execution failed; tool_name=%s",
+                                                name[:80],
+                                            )
+                                            result = "اجرای ابزار با خطای داخلی روبه‌رو شد."
+                                        total_calls += 1
+
+                                request_messages.append({
+                                    "role": "tool",
+                                    "tool_call_id": call_id,
+                                    "content": str(result)[:4000],
+                                })
+                        else:
+                            last_error = f"Tool loop ended without a final response from {model}"
+                    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                        last_error = f"Connection failure for tool model {model}"
+                        logger.warning(
+                            "OpenRouter tool connection failed; requested_model=%s; error_type=%s",
+                            model[:120],
+                            type(exc).__name__,
+                        )
+                        continue
+        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            raise OpenRouterError("OpenRouter tool request failed") from exc
+
+        raise OpenRouterError(f"All tool-capable models failed; {last_error}")
