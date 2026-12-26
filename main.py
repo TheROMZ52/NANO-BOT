@@ -234,6 +234,30 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     command, _, command_argument = text.partition(" ")
     command = command.lower().split("@", 1)[0]
 
+    if command == "/help":
+        await rubika.send_message(
+            chat_id,
+            "╭━━━〔 🟣 راهنمای Nano AI 〕━━━╮\n"
+            "│\n"
+            "│ 💬 گفت‌وگو و پرسش‌وپاسخ\n"
+            "│ 🖼️ تحلیل عکس، GIF و فایل‌های پشتیبانی‌شده\n"
+            "│ 💻 بررسی کد و متن\n"
+            "│ 🧠 حافظه جداگانه برای حساب تو\n"
+            "│\n"
+            "├─〔 فرمان‌ها 〕\n"
+            "│ /start  شروع کار\n"
+            "│ /myid  نمایش شناسه روبیکا\n"
+            "│ /memory  دیدن حافظه ذخیره‌شده\n"
+            "│ /remember متن  ذخیره یک نکته\n"
+            "│ /forget  پاک‌کردن حافظه\n"
+            "│ /reset  پاک‌کردن حافظه و تاریخچه این گفتگو\n"
+            "│\n"
+            "╰━━━━━━━━━━━━━━━━━━━━╯\n"
+            "⚠️ فایل‌های ارسالی برای تحلیل به OpenRouter منتقل می‌شن؛ اطلاعات محرمانه نفرست.",
+            message_id,
+        )
+        return
+
     # Account-level memory controls must only run in a private conversation.
     if is_group and command == "/myid":
         await rubika.send_message(
