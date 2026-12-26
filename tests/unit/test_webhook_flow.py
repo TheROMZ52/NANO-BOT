@@ -127,6 +127,11 @@ class FakeOpenRouter:
         self.__class__.conversations.append(conversation)
         return "پاسخ آزمایشی"
 
+    async def complete_with_tools(self, conversation, tools, tool_executor):
+        self.__class__.calls += 1
+        self.__class__.conversations.append(conversation)
+        return "پاسخ آزمایشی"
+
 
 def _patch(monkeypatch):
     FakeRubika.instances.clear()
