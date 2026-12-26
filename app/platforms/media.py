@@ -1,6 +1,5 @@
 import base64
 import io
-import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -13,6 +12,7 @@ MAX_EXTRACTED_CHARS = 24000
 MAX_PDF_PAGES = 20
 MAX_GIF_FRAMES = 6
 MAX_VIDEO_SECONDS = 30
+MAX_IMAGE_PIXELS = 20_000_000
 
 
 class UnsupportedMediaError(ValueError):
@@ -58,8 +58,12 @@ def _image_parts(content: bytes) -> list[dict[str, Any]]:
     try:
         from PIL import Image
         with Image.open(io.BytesIO(content)) as image:
+            if image.width * image.height > MAX_IMAGE_PIXELS:
+                raise ValueError("image dimensions exceed limit")
             image.verify()
         with Image.open(io.BytesIO(content)) as image:
+            if image.width * image.height > MAX_IMAGE_PIXELS:
+                raise ValueError("image dimensions exceed limit")
             image = image.convert("RGB")
             image.thumbnail((1600, 1600))
             output = io.BytesIO()
@@ -84,6 +88,8 @@ def _gif_parts(content: bytes) -> list[dict[str, Any]]:
             frames = []
             for index in indices:
                 image.seek(index)
+                if image.width * image.height > MAX_IMAGE_PIXELS:
+                    raise ValueError("GIF frame dimensions exceed limit")
                 frame = image.convert("RGB")
                 frame.thumbnail((1000, 1000))
                 output = io.BytesIO()
