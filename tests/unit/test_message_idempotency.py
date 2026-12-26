@@ -84,3 +84,55 @@ def test_promote_claimed_message_to_user_history():
     }
     assert kwargs["payload"] == {"role": "user", "content": "سلام نانو"}
     assert kwargs["prefer"] == "return=minimal"
+
+
+
+def test_claim_inbox_event_uses_database_rpc():
+    class FakeRPCDatabase:
+        def __init__(self):
+            self.calls = []
+
+        async def rpc(self, function_name, payload):
+            self.calls.append((function_name, payload))
+            return True
+
+    db = FakeRPCDatabase()
+    repo = MessageRepository(db)
+    claimed = asyncio.run(
+        repo.claim_inbox_event(
+            "rubika", "chat-1", "message-4", "user-1",
+            {"update_type": "NewMessage"},
+        )
+    )
+
+    assert claimed is True
+    assert db.calls == [(
+        "nano_claim_inbox_event",
+        {
+            "p_platform": "rubika",
+            "p_chat_id": "chat-1",
+            "p_message_id": "message-4",
+            "p_user_id": "user-1",
+            "p_payload": {"update_type": "NewMessage"},
+        },
+    )]
+
+
+def test_inbox_failure_error_code_is_bounded():
+    class FakeRPCDatabase:
+        def __init__(self):
+            self.calls = []
+
+        async def rpc(self, function_name, payload):
+            self.calls.append((function_name, payload))
+            return None
+
+    db = FakeRPCDatabase()
+    repo = MessageRepository(db)
+    asyncio.run(
+        repo.fail_inbox_event("rubika", "chat-1", "message-5", "x" * 200)
+    )
+
+    name, payload = db.calls[0]
+    assert name == "nano_fail_inbox_event"
+    assert len(payload["p_error_code"]) == 80
