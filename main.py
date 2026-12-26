@@ -108,19 +108,6 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
 
     rubika = RubikaClient(settings.rubika_token or "")
 
-    # A direct /start reply must not depend on getChat or Supabase.
-    # This also makes onboarding resilient to variations in getChat payloads.
-    lowered = text.lower()
-    if lowered in {"/start", "/start@nanoai_bot"}:
-        await rubika.send_message(
-            chat_id,
-            "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
-            "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
-            "و برای پاک‌کردن حافظه از /forget استفاده کن.",
-            message_id,
-        )
-        return
-
     chat = await rubika.get_chat(chat_id)
     chat_type = _chat_type(chat.get("chat_type"))
     if chat_type not in {"private", "group"}:
@@ -155,6 +142,33 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         )
         if not group_mode and not explicit:
             return
+
+    # Atomically claim every eligible incoming event before commands or model calls.
+    # System-role placeholders keep command payloads out of conversation history.
+    claimed = await messages.save_message_if_new(
+        {
+            "platform": "rubika",
+            "chat_id": chat_id,
+            "user_id": user_id,
+            "message_id": message_id,
+            "role": "system",
+            "content": "[incoming event claimed]",
+        }
+    )
+    if not claimed:
+        logger.info("Duplicate Rubika message ignored")
+        return
+
+    lowered = text.lower()
+    if lowered in {"/start", "/start@nanoai_bot"}:
+        await rubika.send_message(
+            chat_id,
+            "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
+            "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
+            "و برای پاک‌کردن حافظه از /forget استفاده کن.",
+            message_id,
+        )
+        return
 
     profile_chat = chat
     if is_group:
@@ -279,18 +293,9 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             await rubika.send_message(chat_id, confirmation, message_id)
             return
 
-    inserted = await messages.save_message_if_new(
-        {
-            "platform": "rubika",
-            "chat_id": chat_id,
-            "user_id": user_id,
-            "message_id": message_id,
-            "role": "user",
-            "content": text[:12000],
-        }
+    await messages.promote_incoming_message(
+        "rubika", chat_id, user_id, message_id, text[:12000]
     )
-    if not inserted:
-        return
 
     history = await messages.recent_messages(
         "rubika", chat_id, user_id, settings.max_history_messages
