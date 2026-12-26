@@ -143,8 +143,8 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
                     "rubika", chat_id, reply_to_message_id
                 )
 
-    # Keep a lightweight, temporary context record for every group message,
-    # including messages that do not trigger a Nano response.
+    # Keep attachment metadata with the message so a later reply can reference it.
+    # Raw file bytes are never stored in the database.
     stored_context = {
         "_nano_group_context": 1 if is_group else 0,
         "_nano_message_context": 1,
@@ -401,7 +401,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
                     )
                     media_parts.extend(target_parts)
                     text = (
-                        f"{text or 'این پیوست را بررسی کن'}\\n"
+                        f"{text or 'این پیوست را بررسی کن'}\n"
                         f"[پیوست پیام مرجع: {target_filename}؛ نوع: {target_description}]"
                     )
 
