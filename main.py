@@ -130,29 +130,31 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     is_group = chat_type == "group"
     reply_context = None
     replying_to_bot = False
-    if is_group and reply_to_message_id:
+    if reply_to_message_id:
         reply_context = await messages.get_message_context(
             "rubika", chat_id, reply_to_message_id
         )
-        replying_to_bot = bool(
-            reply_context and reply_context.get("role") == "assistant"
-        )
-        if not reply_context:
-            replying_to_bot = await messages.is_assistant_message(
-                "rubika", chat_id, reply_to_message_id
+        if is_group:
+            replying_to_bot = bool(
+                reply_context and reply_context.get("role") == "assistant"
             )
+            if not reply_context:
+                replying_to_bot = await messages.is_assistant_message(
+                    "rubika", chat_id, reply_to_message_id
+                )
 
     # Keep a lightweight, temporary context record for every group message,
     # including messages that do not trigger a Nano response.
     stored_context = {
-        "_nano_group_context": 1,
+        "_nano_group_context": 1 if is_group else 0,
+        "_nano_message_context": 1,
         "text": text[:12000],
         "sender_id": sender_id,
         "file": {
             "file_id": str(file_info.get("file_id") or "")[:512],
             "file_name": str(file_info.get("file_name") or "attachment")[:180],
             "size": file_info.get("size"),
-        } if is_group and isinstance(file_info, dict) else None,
+        } if isinstance(file_info, dict) else None,
     }
     claimed = await messages.save_message_if_new(
         {
@@ -380,6 +382,29 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             text = text or f"این پیوست را بررسی کن: {filename}"
             text = f"{text}\n[پیوست: {filename}؛ نوع: {media_description}]"
 
+        if not is_group and reply_to_message_id and reply_context:
+            # In private chats, only reuse an attachment sent by this same account.
+            if str(reply_context.get("user_id") or "") == user_id:
+                raw_context = str(reply_context.get("content") or "")
+                try:
+                    target_data = json.loads(raw_context)
+                except (TypeError, ValueError):
+                    target_data = {}
+                if (
+                    isinstance(target_data, dict)
+                    and target_data.get("_nano_message_context") == 1
+                    and isinstance(target_data.get("file"), dict)
+                    and target_data["file"].get("file_id")
+                ):
+                    target_parts, target_description, target_filename = await load_attachment(
+                        target_data["file"]
+                    )
+                    media_parts.extend(target_parts)
+                    text = (
+                        f"{text or 'این پیوست را بررسی کن'}\\n"
+                        f"[پیوست پیام مرجع: {target_filename}؛ نوع: {target_description}]"
+                    )
+
         if is_group and reply_context and reply_context.get("role") != "assistant":
             raw_context = str(reply_context.get("content") or "")
             try:
@@ -429,7 +454,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
 
     stored_content = (
         json.dumps({**stored_context, "text": text[:12000]}, ensure_ascii=False)
-        if is_group else text[:12000]
+        if is_group or isinstance(file_info, dict) else text[:12000]
     )
     await messages.promote_incoming_message(
         "rubika", chat_id, user_id, message_id, stored_content
@@ -451,13 +476,15 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         role = item.get("role")
         content = item.get("content")
         if role in {"user", "assistant"} and isinstance(content, str):
-            if is_group:
-                try:
-                    decoded = json.loads(content)
-                    if isinstance(decoded, dict) and decoded.get("_nano_group_context") == 1:
-                        content = str(decoded.get("text") or "")
-                except (TypeError, ValueError):
-                    pass
+            try:
+                decoded = json.loads(content)
+                if (
+                    isinstance(decoded, dict)
+                    and decoded.get("_nano_message_context") == 1
+                ):
+                    content = str(decoded.get("text") or "")
+            except (TypeError, ValueError):
+                pass
             if content:
                 conversation.append({"role": role, "content": content[:12000]})
 
