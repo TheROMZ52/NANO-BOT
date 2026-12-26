@@ -288,5 +288,6 @@ def test_group_reply_to_person_includes_original_message_context(monkeypatch):
     asyncio.run(main._handle_new_message(update, settings))
 
     assert FakeOpenRouter.calls == 1
-    user_messages = [item["content"] for item in FakeOpenRouter.conversations[0] if item["role"] == "user"]
-    assert any("original-sender" in item and "این کد چرا خطا می‌دهد؟" in item for item in user_messages)
+    stored_prompt = FakeMessages.promoted[-1][-1]
+    assert "original-sender" in stored_prompt
+    assert "این کد چرا خطا می‌دهد؟" in stored_prompt
