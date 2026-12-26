@@ -55,12 +55,21 @@ class OpenRouterClient:
             "Content-Type": "application/json",
             "X-Title": "Nano AI",
         }
-        fallback_candidates = [
-            self.model,
-            "nvidia/nemotron-3.5-super-vl:free",
-        ]
-        if not media_parts:
-            fallback_candidates.append("openrouter/free")
+        if media_parts:
+            # Every candidate below explicitly supports image input. Do not send
+            # image payloads to the generic free router.
+            fallback_candidates = [
+                self.model,
+                "google/gemma-4-26b-a4b-it:free",
+                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+                "nvidia/nemotron-3.5-super-vl:free",
+            ]
+        else:
+            fallback_candidates = [
+                self.model,
+                "nvidia/nemotron-3.5-super-vl:free",
+                "openrouter/free",
+            ]
         fallback_models = list(dict.fromkeys(fallback_candidates))
 
         request_messages: list[dict[str, Any]] = [
