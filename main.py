@@ -21,6 +21,7 @@ from app.storage.repositories import (
 )
 from app.storage.supabase import SupabaseREST, SupabaseError
 from app.tools.basic import calculate, convert_units, local_time
+from app.tools.research import ToolError, analyze_python, weather_now, web_search
 
 logger = logging.getLogger("nano-ai")
 
@@ -266,6 +267,30 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         except ValueError as exc:
             response_text = f"⚠️ {exc}"
         await rubika.send_message(chat_id, response_text, message_id)
+        return
+
+    if command == "/search":
+        try:
+            result = await web_search(command_argument, settings.tavily_api_key or "")
+        except ToolError as exc:
+            result = f"⚠️ {exc}"
+        await rubika.send_message(chat_id, result[:3500], message_id)
+        return
+
+    if command == "/weather":
+        try:
+            result = await weather_now(command_argument)
+        except ToolError as exc:
+            result = f"⚠️ {exc}"
+        await rubika.send_message(chat_id, result[:3500], message_id)
+        return
+
+    if command == "/analyze":
+        try:
+            result = analyze_python(command_argument)
+        except ToolError as exc:
+            result = f"⚠️ {exc}"
+        await rubika.send_message(chat_id, result[:3500], message_id)
         return
 
     if command == "/help":
