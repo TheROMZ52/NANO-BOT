@@ -76,7 +76,7 @@ def test_openrouter_uses_next_model_when_primary_returns_empty_content(monkeypat
         FakeResponse(
             200,
             {
-                "model": "nvidia/nemotron-3.5-super-vl:free",
+                "model": "google/gemma-4-26b-a4b-it:free",
                 "choices": [{"message": {"content": "پاسخ پشتیبان"}}],
             },
         ),
@@ -93,7 +93,7 @@ def test_openrouter_uses_next_model_when_primary_returns_empty_content(monkeypat
     assert result == "پاسخ پشتیبان"
     assert [call["json"]["models"] for call in calls] == [
         ["primary/model"],
-        ["nvidia/nemotron-3.5-super-vl:free"],
+        ["google/gemma-4-26b-a4b-it:free"],
     ]
 
 
@@ -120,7 +120,7 @@ def test_openrouter_falls_back_after_http_error(monkeypatch):
 
     assert result == "درست شد"
     assert len(calls) == 2
-    assert calls[1]["json"]["models"] == ["nvidia/nemotron-3.5-super-vl:free"]
+    assert calls[1]["json"]["models"] == ["google/gemma-4-26b-a4b-it:free"]
 
 
 def test_openrouter_raises_when_all_models_fail(monkeypatch):
@@ -144,7 +144,7 @@ def test_openrouter_raises_when_all_models_fail(monkeypatch):
     else:
         raise AssertionError("Expected OpenRouterError")
 
-    assert len(calls) == 3
+    assert len(calls) == 4
 
 
 
@@ -153,7 +153,7 @@ def test_openrouter_sends_media_to_vision_model_without_generic_free_router(monk
     response = FakeResponse(
         200,
         {
-            "model": "nvidia/nemotron-3.5-super-vl:free",
+            "model": "google/gemma-4-26b-a4b-it:free",
             "choices": [{"message": {"content": "این یک تصویر آزمایشی است."}}],
         },
     )
