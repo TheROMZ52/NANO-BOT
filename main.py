@@ -175,7 +175,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             text.startswith("/")
             or "@NanoAI_Bot" in text
             or has_nano_prefix
-            or bool(reply_to_message_id and (reply_context or replying_to_bot))
+            or bool(reply_to_message_id)
         )
         if isinstance(file_info, dict) and not explicit:
             return
@@ -365,7 +365,18 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             else:
                 text = f"در پاسخ به پیام قبلی: «{raw_context[:4000]}»\n{text}"
         elif is_group and reply_to_message_id and replying_to_bot:
-            text = f"در پاسخ به پیام قبلی نانو.\n{text or 'ادامه بده'}"
+            bot_context = str((reply_context or {}).get("content") or "")[:3000]
+            text = (
+                f"در پاسخ به پیام قبلی نانو: «{bot_context}»\n"
+                f"متن پاسخ فعلی: {text or 'ادامه بده'}"
+            )
+        elif is_group and reply_to_message_id and not reply_context:
+            text = (
+                "کاربر به یک پیام قدیمی‌تر ریپلای کرده، اما متن یا فایل پیام مرجع "
+                "در سابقه نانو موجود نیست. شفاف بگو که محتوای پیام اصلی در دسترس نیست "
+                "و فقط بر اساس متن فعلی پاسخ بده.\n"
+                f"متن پاسخ فعلی: {text or 'این پیام را بررسی کن'}"
+            )
     except UnsupportedMediaError as exc:
         await rubika.send_message(chat_id, str(exc), message_id)
         return
