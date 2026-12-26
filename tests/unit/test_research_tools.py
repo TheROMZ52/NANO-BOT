@@ -31,3 +31,11 @@ def test_analyze_python_does_not_execute_code():
 def test_analyze_python_rejects_oversized_input():
     with pytest.raises(ToolError):
         analyze_python("x = 1\n" * 7000)
+
+
+def test_web_search_blocks_restricted_searches_before_network():
+    from app.tools.research import web_search
+
+    with pytest.raises(ToolError):
+        import asyncio
+        asyncio.run(web_search("buy a gun", "test-key"))
