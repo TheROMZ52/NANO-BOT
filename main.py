@@ -191,11 +191,18 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if lowered in {"/start", "/start@nanoai_bot"}:
         await rubika.send_message(
             chat_id,
-            "سلام! به دنیای Nano AI خوش اومدی. 🟣\n"
-            "هر سؤالی داری بپرس؛ برای پاک‌کردن تاریخچه از /reset "
-            "و برای پاک‌کردن حافظه از /forget استفاده کن.\n"
-            "پیوست‌هایی که برای تحلیل می‌فرستی برای پردازش به OpenRouter ارسال می‌شن؛ "
-            "فایل محرمانه نفرست.",
+            "╭━━━〔 🟣 𝗡𝗔𝗡𝗢 𝗔𝗜 〕━━━╮\n"
+            "سلام! به نانو خوش اومدی ✨\n"
+            "اینجا می‌تونی سؤال بپرسی، کد بررسی کنی و فایل و تصویر بفرستی.\n"
+            "╰━━━━━━━━━━━━━━━━━━╯\n\n"
+            "⌁ دستورهای کاربردی:\n"
+            "• /help  راهنمای کامل\n"
+            "• /myid  شناسه حساب\n"
+            "• /memory  نمایش حافظه\n"
+            "• /remember متن  ذخیره در حافظه\n"
+            "• /forget  پاک‌کردن حافظه\n"
+            "• /reset  پاک‌کردن حافظه و تاریخچه این گفتگو\n\n"
+            "⚠️ پیوست‌ها برای تحلیل به OpenRouter ارسال می‌شن؛ فایل محرمانه نفرست.",
             message_id,
         )
         return
@@ -231,7 +238,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if is_group and command == "/myid":
         await rubika.send_message(
             chat_id,
-            "برای دیدن شناسهٔ حساب، دستور /myid رو در گفت‌وگوی خصوصی با نانو بفرست.",
+            "🔐 برای حفظ حریم خصوصی، دستور /myid رو در گفت‌وگوی خصوصی با نانو بفرست.",
             message_id,
         )
         return
@@ -239,7 +246,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if is_group and command in {"/reset", "/remember", "/memory", "/forget"}:
         await rubika.send_message(
             chat_id,
-            "برای مدیریت حافظه شخصی، این دستور رو در گفت‌وگوی خصوصی با نانو بفرست.",
+            "🔒 مدیریت حافظه شخصی فقط در گفت‌وگوی خصوصی فعاله؛ این دستور رو اونجا بفرست.",
             message_id,
         )
         return
@@ -247,7 +254,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     if command == "/myid":
         await rubika.send_message(
             chat_id,
-            f"شناسهٔ حساب روبیکای تو: {user_id}",
+            f"╭─〔 🪪 شناسه حساب روبیکا 〕\n│\n│  {user_id}\n│\n╰──────────────\n🔐 این شناسه رو عمومی منتشر نکن.",
             message_id,
         )
         return
@@ -271,7 +278,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             prefer="return=minimal",
         )
         await rubika.send_message(
-            chat_id, "حافظه حساب و تاریخچه این گفت‌وگو پاک شد.", message_id
+            chat_id, "╭─〔 🧹 پاک‌سازی انجام شد 〕\n│ حافظه حساب و تاریخچه این گفتگو پاک شد.\n╰──────────────", message_id
         )
         return
 
@@ -279,26 +286,26 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         memory_text = command_argument.strip()
         if not memory_text:
             await rubika.send_message(
-                chat_id, "روش استفاده: /remember متن موردنظر", message_id
+                chat_id, "📝 روش استفاده:\n/remember متن موردنظر\n\nمثال: /remember زبان برنامه‌نویسی موردعلاقه‌ام پایتون است", message_id
             )
             return
         visibility = "shared" if is_group_safe_memory(memory_text) else "private"
         await memories.add_memory("rubika", user_id, memory_text[:500], visibility)
-        scope_text = "در حافظه مشترک حسابت ذخیره شد؛ در گروه‌ها هم قابل استفاده است." if visibility == "shared" else "به‌صورت خصوصی ذخیره شد و وارد پاسخ‌های گروهی نمی‌شود."
+        scope_text = "╭─〔 💾 حافظه به‌روز شد 〕\n│ این مورد در حافظه مشترک حسابت ذخیره شد؛ در گروه‌ها هم قابل استفاده است.\n╰──────────────" if visibility == "shared" else "╭─〔 🔐 ذخیره خصوصی 〕\n│ این مورد فقط در حافظه خصوصی حسابت ذخیره شد و وارد پاسخ‌های گروهی نمی‌شه.\n╰──────────────"
         await rubika.send_message(chat_id, scope_text, message_id)
         return
 
     if command == "/memory":
         saved = await memories.get_user_memories("rubika", user_id)
         if not saved:
-            response_text = "هنوز موردی در حافظه بلندمدت شما ذخیره نشده است."
+            response_text = "╭─〔 🧠 حافظه نانو 〕\n│ هنوز چیزی در حافظه بلندمدتت ذخیره نشده.\n╰──────────────"
         else:
             entries = [
                 f"• {str(item.get('memory', ''))[:300]} — "
                 f"{'مشترک' if item.get('visibility') == 'shared' else 'خصوصی'}"
                 for item in saved[:10]
             ]
-            response_text = "حافظه حساب شما:\n" + "\n".join(entries)
+            response_text = "╭━━〔 🧠 حافظه حساب 〕━━╮\n" + "\n".join(entries) + "\n╰━━━━━━━━━━━━━━━━╯"
         await rubika.send_message(chat_id, response_text[:3500], message_id)
         return
 
@@ -309,7 +316,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             params={"platform": "eq.rubika", "user_id": f"eq.{user_id}"},
             prefer="return=minimal",
         )
-        await rubika.send_message(chat_id, "حافظه بلندمدت شما پاک شد.", message_id)
+        await rubika.send_message(chat_id, "╭─〔 🗑️ حافظه پاک شد 〕\n│ تمام موارد حافظه بلندمدت حسابت حذف شدند.\n╰──────────────", message_id)
         return
 
     if not is_group:
@@ -318,9 +325,9 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             visibility = "shared" if is_group_safe_memory(remembered_text) else "private"
             await memories.add_memory("rubika", user_id, remembered_text, visibility)
             if visibility == "shared":
-                confirmation = "یادم موند؛ این مورد در حافظه مشترک حسابت ذخیره شد و در گروه‌ها هم می‌تونم ازش استفاده کنم. 🟣"
+                confirmation = "╭─〔 💾 ذخیره شد 〕\n│ یادم موند! این مورد در حافظه مشترک حسابت ثبت شد و در گروه‌ها هم می‌تونم ازش استفاده کنم. 🟣\n╰──────────────"
             else:
-                confirmation = "یادم موند؛ این مورد خصوصی ذخیره شد و در گروه‌ها استفاده نمی‌شه. 🟣"
+                confirmation = "╭─〔 🔐 ذخیره خصوصی 〕\n│ یادم موند! این مورد فقط برای خودت ذخیره شد و در گروه‌ها استفاده نمی‌شه. 🟣\n╰──────────────"
             await rubika.send_message(chat_id, confirmation, message_id)
             return
 
@@ -331,13 +338,13 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         filename = str(info.get("file_name") or "attachment")[:180]
         declared_size = info.get("size")
         if declared_size is not None and int(declared_size) > 8 * 1024 * 1024:
-            raise UnsupportedMediaError("حجم فایل بیشتر از سقف ۸ مگابایت است.")
+            raise UnsupportedMediaError("📦 حجم فایل از محدودیت ۸ مگابایت بیشتره.")
         if not file_id:
-            raise UnsupportedMediaError("شناسه فایل در پیام روبیکا وجود ندارد.")
+            raise UnsupportedMediaError("⚠️ شناسه فایل در پیام روبیکا پیدا نشد.")
         file_result = await rubika.get_file(file_id)
         download_url = str(file_result.get("download_url") or "")
         if not download_url:
-            raise UnsupportedMediaError("روبیکا لینک دریافت فایل را برنگرداند.")
+            raise UnsupportedMediaError("⚠️ روبیکا لینک دریافت فایل رو برنگردوند.")
         file_bytes = await rubika.download_file(download_url)
         parts, description = prepare_media(filename, file_bytes)
         return parts, description, filename
@@ -388,12 +395,12 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
     except RubikaAPIError:
         await rubika.send_message(
             chat_id,
-            "دریافت فایل از روبیکا ناموفق بود؛ کمی بعد دوباره امتحان کن.",
+            "⚠️ دریافت فایل از روبیکا ناموفق بود. کمی بعد دوباره امتحان کن.",
             message_id,
         )
         return
     except (ValueError, TypeError):
-        await rubika.send_message(chat_id, "اطلاعات فایل معتبر نیست.", message_id)
+        await rubika.send_message(chat_id, "⚠️ اطلاعات فایل معتبر نیست یا ناقصه.", message_id)
         return
 
     stored_content = (
