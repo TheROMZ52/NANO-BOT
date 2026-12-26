@@ -45,7 +45,7 @@ These commands are blocked in group chats and should be used privately.
 
 ## Idempotency and delivery
 
-Ordinary incoming messages are inserted with duplicate-conflict handling before model processing. Command handlers currently run before that insert, so duplicate webhook deliveries can repeat command effects or confirmations. This is a known reliability gap.
+Every eligible incoming message is atomically claimed using the unique `platform + chat_id + message_id` constraint before command handling, natural-language memory processing, or model calls. Duplicate deliveries are ignored. Command claims use a system-role placeholder and are not exposed as conversation history. This is at-most-once processing: if execution fails after claiming but before completing the operation, the webhook retry will be ignored. A durable outbox/recovery mechanism is still needed to close that failure window. This is a known reliability gap.
 
 ## Logging
 
