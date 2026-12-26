@@ -101,3 +101,29 @@ class SupabaseREST:
             payload=rows,
             prefer="resolution=merge-duplicates,return=representation",
         )
+
+
+    async def rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+        if not function_name.replace("_", "").isalnum():
+            raise ValueError("Invalid function name")
+        url = f"{self.base_url}/rpc/{quote(function_name, safe='')}"
+        try:
+            async with aiohttp.ClientSession(timeout=self.timeout) as session:
+                async with session.post(
+                    url,
+                    headers=self._headers(),
+                    json=payload,
+                ) as response:
+                    body = await response.text()
+                    if response.status >= 400:
+                        raise SupabaseError(
+                            f"Supabase RPC failed with HTTP {response.status}"
+                        )
+                    if not body:
+                        return None
+                    try:
+                        return await response.json(content_type=None)
+                    except (ValueError, aiohttp.ContentTypeError):
+                        return body
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            raise SupabaseError("Supabase RPC connection failed") from exc
