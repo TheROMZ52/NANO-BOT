@@ -163,7 +163,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
             "user_id": user_id,
             "message_id": message_id,
             "role": "system",
-            "content": json.dumps(stored_context, ensure_ascii=False) if is_group else "[incoming event claimed]",
+            "content": json.dumps(stored_context, ensure_ascii=False),
         }
     )
     if not claimed:
@@ -507,10 +507,23 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
         settings.openrouter_timeout,
         settings.max_output_tokens,
     )
-    if media_parts:
-        answer = await ai.complete(conversation, media_parts=media_parts)
-    else:
-        answer = await ai.complete(conversation)
+    try:
+        if media_parts:
+            answer = await ai.complete(conversation, media_parts=media_parts)
+        else:
+            answer = await ai.complete(conversation)
+    except OpenRouterError:
+        logger.exception(
+            "OpenRouter completion failed; media_attached=%s; chat_type=%s",
+            bool(media_parts),
+            chat_type,
+        )
+        await rubika.send_message(
+            chat_id,
+            "⚠️ سرویس هوش مصنوعی فعلاً پاسخ نداد. درخواستت ثبت شد؛ چند لحظه دیگه دوباره امتحان کن.",
+            message_id,
+        )
+        return
     if is_group and answer.strip() == "NO_REPLY":
         return
 
