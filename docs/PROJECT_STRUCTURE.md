@@ -46,7 +46,8 @@ NANO-BOT/
 
 | Module | Responsibility |
 |---|---|
-| `main.py` | FastAPI routes, Rubika update orchestration, context assembly, runtime system prompt, command handling |
+| `main.py` | FastAPI routes, Rubika update orchestration, context assembly, runtime prompt loading, command handling |
+| `system_prompt.txt` | Maintained base personality, creator attribution, privacy, and group behavior instructions loaded at runtime |
 | `app/core/config.py` | Environment configuration and service readiness properties |
 | `app/platforms/rubika.py` | Rubika Bot API HTTP client, message sending, chunk splitting, metadata rebasing, endpoint registration |
 | `app/platforms/formatting.py` | Markdown-to-Rubika plain text and metadata conversion |
@@ -60,11 +61,11 @@ NANO-BOT/
 
 ## Known gaps
 
-- `system_prompt.txt` is currently a reference artifact; `main.py` builds the active system prompt in code.
 - There is no separate context-builder, memory-manager, conversation-manager, or smart-response-filter module yet.
 - No integration-test suite is currently present.
 - The configured message-retention value is not yet enforced by a scheduled cleanup process.
 - The database has a group smart-mode flag, but no administrator-facing toggle workflow is implemented.
+- Command and natural-language memory side effects are not yet protected by the ordinary-message idempotency guard.
 
 ## Dependency direction
 
