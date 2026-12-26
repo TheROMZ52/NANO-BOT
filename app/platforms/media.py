@@ -1,6 +1,9 @@
 import base64
 import io
 import json
+import subprocess
+import tempfile
+from pathlib import Path
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -9,6 +12,7 @@ MAX_MEDIA_BYTES = 8 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 24000
 MAX_PDF_PAGES = 20
 MAX_GIF_FRAMES = 6
+MAX_VIDEO_SECONDS = 30
 
 
 class UnsupportedMediaError(ValueError):
@@ -26,6 +30,8 @@ def prepare_media(filename: str, content: bytes) -> tuple[list[dict[str, Any]], 
         return _image_parts(content), "تصویر"
     if suffix == ".gif":
         return _gif_parts(content), "تصویر متحرک (فریم‌های منتخب)"
+    if suffix in {".mp4", ".mov", ".m4v", ".webm", ".mkv"}:
+        return _video_parts(content, suffix), "ویدئو (فریم‌های منتخب)"
     if suffix == ".pdf":
         return _pdf_parts(content), "سند PDF"
     if suffix in {
@@ -111,3 +117,55 @@ def _pdf_parts(content: bytes) -> list[dict[str, Any]]:
     if not extracted:
         raise UnsupportedMediaError("متن قابل‌استخراجی در PDF پیدا نشد؛ PDF اسکن‌شده فعلاً پشتیبانی نمی‌شود.")
     return [{"type": "text", "text": _untrusted_text(extracted)}]
+
+
+
+def _video_parts(content: bytes, suffix: str) -> list[dict[str, Any]]:
+    try:
+        import imageio_ffmpeg
+
+        with tempfile.TemporaryDirectory(prefix="nano-media-") as directory:
+            root = Path(directory)
+            input_path = root / f"input{suffix}"
+            output_pattern = root / "frame-%02d.jpg"
+            input_path.write_bytes(content)
+            command = [
+                imageio_ffmpeg.get_ffmpeg_exe(),
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel", "error",
+                "-i", str(input_path),
+                "-t", str(MAX_VIDEO_SECONDS),
+                "-vf", "fps=1/5,scale=960:-1",
+                "-frames:v", str(MAX_GIF_FRAMES),
+                "-q:v", "5",
+                str(output_pattern),
+            ]
+            result = subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+            if result.returncode != 0:
+                raise ValueError("ffmpeg rejected the video")
+            frame_paths = sorted(root.glob("frame-*.jpg"))[:MAX_GIF_FRAMES]
+            if not frame_paths:
+                raise ValueError("no video frames extracted")
+            parts: list[dict[str, Any]] = [{
+                "type": "text",
+                "text": (
+                    "فریم‌های نمونه‌برداری‌شده از ویدئو؛ حداکثر ۳۰ ثانیهٔ ابتدایی "
+                    "و با فاصلهٔ تقریبی ۵ ثانیه بررسی شده‌اند. این نمونه‌ها "
+                    "نمایندهٔ تمام جزئیات ویدئو نیستند."
+                ),
+            }]
+            for frame_path in frame_paths:
+                parts.extend(_image_parts(frame_path.read_bytes()))
+            return parts
+    except Exception as exc:
+        raise UnsupportedMediaError(
+            "استخراج فریم از ویدئو ممکن نشد؛ فرمت یا محتوای فایل را بررسی کن."
+        ) from exc
