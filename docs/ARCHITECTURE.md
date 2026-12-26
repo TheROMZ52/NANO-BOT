@@ -118,8 +118,9 @@ Provider availability, free-tier quotas, and routing can change independently of
 
 ## 9. Reliability and operational limits
 
-- Ordinary message events are deduplicated using the database uniqueness constraint.
-- Command and natural-language memory handlers currently run before that deduplication guard.
+- Eligible incoming events are atomically claimed using the database uniqueness constraint before commands, natural-language memory handling, or model calls.
+- A system-role placeholder is promoted to a user-history record only for ordinary conversational messages; command payloads are not added to conversation history.
+- This is at-most-once processing, not guaranteed completion: a failure after claim can leave an event unprocessed until a future durable outbox/recovery mechanism is added.
 - HTTP calls have configured timeouts.
 - OpenRouter fallback and retry loops are bounded.
 - The application does not use a durable background queue.
