@@ -184,3 +184,110 @@ def test_openrouter_sends_media_to_vision_model_without_generic_free_router(monk
         "openrouter/free" not in call["json"]["models"]
         for call in calls
     )
+
+
+def test_openrouter_executes_tool_call_and_returns_final_answer(monkeypatch):
+    calls = []
+    responses = [
+        FakeResponse(
+            200,
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [{
+                            "id": "call_weather_1",
+                            "type": "function",
+                            "function": {
+                                "name": "get_weather",
+                                "arguments": "{\\"city\\": \\"Hamburg\\"}",
+                            },
+                        }],
+                    },
+                    "finish_reason": "tool_calls",
+                }],
+            },
+        ),
+        FakeResponse(
+            200,
+            {"choices": [{"message": {"role": "assistant", "content": "هوای هامبورگ ابریه."}}]},
+        ),
+    ]
+
+    monkeypatch.setattr(
+        openrouter.aiohttp,
+        "ClientSession",
+        lambda timeout=None: FakeSession(responses, calls),
+    )
+
+    async def executor(name, arguments):
+        assert name == "get_weather"
+        assert arguments == {"city": "Hamburg"}
+        return "Cloudy, 8°C"
+
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "parameters": {"type": "object", "properties": {"city": {"type": "string"}}},
+        },
+    }]
+    result = asyncio.run(
+        _client().complete_with_tools(
+            [{"role": "user", "content": "هوا در هامبورگ چطوره؟"}],
+            tools,
+            executor,
+        )
+    )
+
+    assert result == "هوای هامبورگ ابریه."
+    assert calls[0]["json"]["tool_choice"] == "auto"
+    assert calls[0]["json"]["tools"] == tools
+    sent_messages = calls[1]["json"]["messages"]
+    assert sent_messages[-2]["tool_calls"][0]["id"] == "call_weather_1"
+    assert sent_messages[-1] == {
+        "role": "tool",
+        "tool_call_id": "call_weather_1",
+        "content": "Cloudy, 8°C",
+    }
+
+
+def test_openrouter_returns_tool_argument_error_to_model(monkeypatch):
+    calls = []
+    responses = [
+        FakeResponse(
+            200,
+            {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "tool_calls": [{
+                            "id": "call_bad",
+                            "type": "function",
+                            "function": {"name": "calculate", "arguments": "not-json"},
+                        }],
+                    },
+                }],
+            },
+        ),
+        FakeResponse(200, {"choices": [{"message": {"content": "ورودی ابزار معتبر نبود."}}]}),
+    ]
+    monkeypatch.setattr(
+        openrouter.aiohttp,
+        "ClientSession",
+        lambda timeout=None: FakeSession(responses, calls),
+    )
+
+    async def executor(name, arguments):
+        raise AssertionError("Invalid JSON must not reach executor")
+
+    result = asyncio.run(
+        _client().complete_with_tools(
+            [{"role": "user", "content": "حساب کن"}],
+            [{"type": "function", "function": {"name": "calculate"}}],
+            executor,
+        )
+    )
+    assert result == "ورودی ابزار معتبر نبود."
+    assert calls[1]["json"]["messages"][-1]["content"] == "ورودی ابزار JSON معتبر نیست."
