@@ -114,6 +114,7 @@ class OpenRouterClient:
             return content.strip() if isinstance(content, str) else ""
 
         last_error = "No model returned usable text"
+        quota_exhausted = False
         try:
             async with aiohttp.ClientSession(timeout=self.timeout) as session:
                 for model in fallback_models:
@@ -157,6 +158,18 @@ class OpenRouterClient:
                                             details.append(f"{field}={value}")
 
                                     if status == 429:
+                                        limit_source = safe_value(metadata.get("limit_source"), 100)
+                                        remaining = response.headers.get("X-RateLimit-Remaining", "")
+                                        if (
+                                            limit_source == "openrouter_free_tier_daily"
+                                            or remaining.strip() == "0"
+                                        ):
+                                            quota_exhausted = True
+                                            last_error = "HTTP 429; shared daily quota exhausted"
+                                            logger.warning(
+                                                "OpenRouter shared daily quota exhausted; stopping model fallback"
+                                            )
+                                            break
                                         for name in (
                                             "Retry-After",
                                             "X-RateLimit-Remaining",
@@ -232,6 +245,8 @@ class OpenRouterClient:
                                 type(exc).__name__,
                             )
                             break
+                    if quota_exhausted:
+                        break
                     if model_succeeded:
                         continue
                     if last_error.startswith("Connection failure"):
