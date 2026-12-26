@@ -10,7 +10,7 @@ Primary requirements:
 2. Generate responses through OpenRouter.
 3. Keep conversation history scoped by platform, chat, and sender.
 4. Maintain account-level memories with explicit visibility.
-5. Apply a Persian-first system prompt.
+5. Apply a maintained Persian-first system prompt.
 6. Filter ordinary group messages and support explicit reply activation.
 7. Deploy without a dedicated VPS using Vercel Functions and Supabase.
 
@@ -44,6 +44,7 @@ Vercel Functions are request-driven, not a permanently running polling process. 
 ## 3. Current application components
 
 - **FastAPI entrypoint (`main.py`):** routes, update orchestration, command handling, prompt construction, and persistence coordination.
+- **Runtime prompt (`system_prompt.txt`):** maintained Persian-first behavior, tone, identity, privacy, and group-response instructions; loaded by `main.py` at request processing time.
 - **Rubika adapter (`app/platforms/rubika.py`):** API calls, chat lookup, message sending, endpoint registration, chunk splitting, and metadata rebasing.
 - **Formatting adapter (`app/platforms/formatting.py`):** supported Markdown conversion into plain text and Rubika metadata.
 - **OpenRouter provider (`app/providers/openrouter.py`):** Chat Completions requests, model fallback, retry handling, and response normalization.
@@ -65,10 +66,11 @@ The application:
 4. Checks group smart-mode state and explicit activation paths.
 5. Persists ordinary incoming messages with a uniqueness constraint.
 6. Loads scoped history and permitted memory.
-7. Calls OpenRouter and sends the response through Rubika.
-8. Stores the assistant message ID when the send response provides one.
+7. Builds the system instruction from `system_prompt.txt`, then appends verified owner status, display metadata, permitted memory, and group-specific context as applicable.
+8. Calls OpenRouter and sends the response through Rubika.
+9. Stores the assistant message ID when the send response provides one.
 
-The ordinary-message idempotency insert occurs before model processing. Command handlers run earlier, so command side effects are not yet protected by the same duplicate-event guard.
+The ordinary-message idempotency insert occurs before model processing. Command and natural-language memory handlers run earlier, so their side effects are not yet protected by the same duplicate-event guard.
 
 Only fields actually supplied by the platform should be used. Do not assume Telegram-compatible methods or payloads.
 
@@ -103,9 +105,7 @@ The classifier is rule-based and intentionally narrow; it is not a general-purpo
 
 ## 7. Personality and context
 
-The active runtime system prompt is assembled in `main.py`. The repository also contains `system_prompt.txt`, but the current application does not load that file. Consolidating the prompt into a maintained prompt loader remains planned.
-
-The current context includes the system prompt, permitted account memory, and recent history for the same sender and chat. Group requests receive additional group-specific instructions.
+The active runtime system prompt is loaded from the repository-root `system_prompt.txt` using a path relative to `main.py`. The prompt file is therefore part of the runtime artifact and must be included in deployments. The application appends verified owner identity, unverified display metadata, permitted memory, and group-specific instructions separately; these runtime additions are not substitutes for the maintained base prompt.
 
 ## 8. OpenRouter engine
 
@@ -120,7 +120,7 @@ Provider availability, free-tier quotas, and routing can change independently of
 ## 9. Reliability and operational limits
 
 - Ordinary message events are deduplicated using the database uniqueness constraint.
-- Command handlers currently run before that deduplication guard.
+- Command and natural-language memory handlers currently run before that deduplication guard.
 - HTTP calls have configured timeouts.
 - OpenRouter fallback and retry loops are bounded.
 - The application does not use a durable background queue.
