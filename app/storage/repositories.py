@@ -60,6 +60,28 @@ class MessageRepository:
         )
         return bool(rows)
 
+    async def promote_incoming_message(
+        self,
+        platform: str,
+        chat_id: str,
+        user_id: str,
+        message_id: str,
+        content: str,
+    ) -> Any:
+        return await self.db.request(
+            "PATCH",
+            "nano_messages",
+            params={
+                "platform": f"eq.{platform}",
+                "chat_id": f"eq.{chat_id}",
+                "user_id": f"eq.{user_id}",
+                "message_id": f"eq.{message_id}",
+                "role": "eq.system",
+            },
+            payload={"role": "user", "content": content},
+            prefer="return=minimal",
+        )
+
     async def is_assistant_message(
         self, platform: str, chat_id: str, message_id: str
     ) -> bool:
