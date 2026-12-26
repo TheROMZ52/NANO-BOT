@@ -22,7 +22,7 @@ The current implementation uses a request-driven FastAPI webhook on Vercel, Supa
 
 ## Important implementation limits
 
-- Duplicate-message protection is applied to ordinary messages before model processing. Command and natural-language memory handlers currently run before that idempotency insert, so duplicate webhook deliveries may repeat command side effects.
+- Eligible incoming messages are atomically claimed in `nano_messages` before `/start`, memory commands, natural-language remember handling, or model calls. Command claims use a system-role placeholder and are excluded from conversation history. `/reset` preserves its own claim while clearing prior chat history.
 - `MEMORY_RETENTION_DAYS` is parsed by configuration but no automatic retention/purge job currently enforces it.
 - Group smart mode can be read from the database, but a user-facing, administrator-authorized toggle is not currently exposed.
 - Group replies to explicit commands, the Nano prefix, and verified replies to Nano AI are handled separately from ordinary smart-mode filtering.
