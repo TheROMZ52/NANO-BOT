@@ -230,6 +230,7 @@ async def _handle_new_message(update: dict[str, Any], settings: Settings) -> Non
                 "platform": "eq.rubika",
                 "chat_id": f"eq.{chat_id}",
                 "user_id": f"eq.{user_id}",
+                "message_id": f"neq.{message_id}",
             },
             prefer="return=minimal",
         )
