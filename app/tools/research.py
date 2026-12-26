@@ -127,7 +127,7 @@ async def weather_now(city: str) -> str:
 
 
 _SECRET_PATTERNS = [
-    re.compile(r"(?i)(api[_-]?key|secret|token|password)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]"),
+    re.compile(r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"][^'\"]{8,}['\"]"),
 ]
 
 
